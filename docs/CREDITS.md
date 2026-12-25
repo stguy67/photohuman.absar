@@ -24,6 +24,10 @@ The code written for this project is under the MIT License (`LICENSE`). What com
 | Clothes, shoes and fabric tiles | Sewing patterns, cloth simulation and procedural yarn made for this project on the body of [Google GNM v4](https://github.com/google/GNM) | Apache 2.0 (body) | `assets/garments/*`, `assets/tex/cloth_*.png`, made by `tools/bake_garments.py` (needs numpy, scipy, Pillow and numba) |
 | Hair and skin finder for photos | [Selfie Multiclass Segmentation](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) (256 x 256) by Google, model card of 10 May 2023 | Apache 2.0 | `assets/photo/seg.tflite`, weights stored as 16-bit instead of 32-bit numbers, otherwise unchanged; run by `src/photo/segment.js` with the MediaPipe runtime above, on the device, sends nothing |
 
+## 3D models people save
+
+A file from "Save as 3D model" contains the head, body, expressions and skeleton of Google GNM v4 (Apache 2.0) and its tongue (MIT) in changed form. Both notices are written into every file (`asset.copyright` and `asset.extras.licences`) and must stay when the model is passed on. The face shapes carry the names Apple's ARKit uses for them, so that other programs recognise them; nothing else in the file comes from Apple.
+
 ## Tongue of the GNM head
 
 The tongue meshes in GNM were adapted from work by Salvador Medina under the MIT License:

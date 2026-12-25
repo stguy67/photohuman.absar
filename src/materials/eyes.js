@@ -105,6 +105,7 @@ void surface(inout Out o){
  /* contact shade right under the upper lid and its lashes: put on after scattering, which would blur it away */
  float und=kind>1.5?1.:mix(1.,smoothstep(-.5,3.1,gp.x),kind>.5?smoothstep(0.,1.,gp.y):1.),crn=smoothstep(-1.,7.,gp.x+gp.y);o.albedo*=mix(vec3(.44,.375,.35),vec3(1),und)*mix(vec3(.46,.40,.38),vec3(1),kind>1.5?.6+.4*crn:crn);iris*=mix(.66,1.,und);sp*=mix(1.,mix(.30,1.,smoothstep(.0,1.6,gp.x)),kind<.5?eyeW:0.);
  o.specular=iris*(1.-lim)+sp*F;o.N=N;
+ o.rough=rough;
  if(eyeOn<1.){Out c=o;bare(c,Ne,Re,q,kind,pxm);o.specular=mix(c.specular,o.specular,eyeOn);o.diffuse*=eyeOn;}
 }`;
 // ------------------------------------------------------------------ geometry
