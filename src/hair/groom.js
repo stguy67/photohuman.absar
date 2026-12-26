@@ -2,9 +2,10 @@
 // Where hair grows is defined on the template head (same vertex order for everybody), so hairlines, brows and beards land on the right anatomy of any face;
 // lengths, directions and collisions use the person's own shape. Points are stored in the frame of the skin triangle a hair is rooted in.
 import { rng } from '../core/math.js';
-import { SCALP, BEARD } from './styles.js';
+import { SCALP, BEARD, dressed } from './styles.js';
 import { tied, plait } from './tied.js';
 import { sat, sm, mix, hash, curve, noise, Sdf, Volume, toHalf } from './field.js';
+import { prepare } from './sim.js';
 const { sin, cos, sqrt, min, max, abs, floor, exp, pow, PI, hypot } = Math, DEG = PI / 180, TAU = 2 * PI;
 const US = 1024;                              // side of the under-hair picture
 const HC = [0, 1.61, .02];                     // centre of the angles used on the scalp: a = turn from the front, b = angle down from the top
@@ -26,7 +27,7 @@ const rank = (u, w) => 1 / (1 + (1 - u) / (u + 1e-9) * exp(w));
 export class Groomer {
   /** G: {tpl, tris (head then body), nHeadTris, uv (6 numbers per head triangle), region, lm (68 template points), headWgt per vertex} */
   constructor(G) {
-    this.G = G; const n = G.tpl.length / 3; this.nv = n; this.R = b => i => G.region[i * 8 + b] > 0; this.out = {}; this.um = {}; this.sdfKey = null; this._zones(); this._lids();
+    this.G = G; const n = G.tpl.length / 3; this.nv = n; this.out = {}; this.um = {}; this.undo = null; this.grids = {}; this._zones(); this._lids();
   }
   _zones() {                                   // triangles worth testing for each kind of hair, from a loose box on the template
     const { tpl: T, tris, nHeadTris, region: r } = this.G, Z = this.zone = { scalp: [], beard: [], brows: [], fuzz: [] };
@@ -55,8 +56,15 @@ export class Groomer {
     const B = this.box = [9, 9, 9, -9, -9, -9]; for (const i of s) for (let k = 0; k < 3; k++) { B[k] = min(B[k], pos[3 * i + k]); B[k + 3] = max(B[k + 3], pos[3 * i + k]); }
     let cy = 9; for (const t of this.zone.beard) for (let e = 0; e < 3; e++) { const i = tris[3 * t + e]; if (abs(T[3 * i]) < .012 && T[3 * i + 2] > .125 && T[3 * i + 1] < 1.51) cy = min(cy, pos[3 * i + 1]); } this.chinY = cy;
   }
+  /** Where this person's ears are, left and right: top, lobe, front edge, and the back edge at any height (above the ear: its furthest point back). */
+  _ears() {
+    if (this.earKey === this.key) return this.ears; const { tpl: T, region: r } = this.G, p = this.pos, D = .004; this.earKey = this.key; return this.ears = [1, -1].map(s => {
+      const V = []; for (let i = 0; i < this.nv; i++) if (r[i * 8 + 1] > 40 && T[3 * i] * s > 0) V.push(3 * i); let top = -9, low = 9, back = 9, front = -9; for (const i of V) { top = max(top, p[i + 1]); low = min(low, p[i + 1]); back = min(back, p[i + 2]); front = max(front, p[i + 2]); }
+      const n = max(2, Math.ceil((top - low) / D) + 1), E = new Float32Array(n).fill(9); for (const i of V) { const k = Math.round((p[i + 1] - low) / D); if (k < n) E[k] = min(E[k], p[i + 2]); } for (let k = 0; k < n; k++) if (E[k] > 8) E[k] = back; return { top, low, front, edge: y => { const u = (y - low) / D; if (u >= n * .7) return back; const v = max(0, u), k = min(n - 2, floor(v)); return mix(E[k], E[k + 1], min(1, v - k)); } }; });
+  }
+  /** The distance field for short hair, or the wider and coarser one for hair that comes down to the clothes. Both are kept as long as the shape stays. */
   *_sdf(long) {
-    const key = `${this.key}/${long}`; if (this.sdfKey === key) return this.sdf; const { tris, nHeadTris, headWgt: hw, region: r } = this.G, O = this.org, w = (a, b, c) => [a + O[0], b + O[1], c + O[2]]; const L = []; const T = this.G.tpl;
+    if (this.grids.key !== this.key) this.grids = { key: this.key }; const kept = this.grids[long]; if (kept) { Object.assign(this, kept); return this.sdf; } const { tris, nHeadTris, headWgt: hw, region: r } = this.G, O = this.org, w = (a, b, c) => [a + O[0], b + O[1], c + O[2]]; const L = []; const T = this.G.tpl;
     const lo = long ? w(-.25, 1.2, -.19) : w(-.108, 1.44, -.112), hi = long ? w(.25, 1.75, .22) : w(.108, 1.735, .178), nt = tris.length / 3, bx = this.box; for (let k = 0; k < 3; k++) { lo[k] = min(lo[k], bx[k] - .02); hi[k] = max(hi[k], bx[k + 3] + .02); }
     for (let t = 0; t < nt; t++) { const a = tris[3 * t], b = tris[3 * t + 1], c = tris[3 * t + 2]; if (T[3 * a + 1] < 1.1 || !(r[a * 8 + 7] && r[b * 8 + 7] && r[c * 8 + 7])) continue; L.push(a, b, c); }
     this.sdf = yield* new Sdf(lo, hi, long ? .0055 : .0036).build(L, L.length / 3, this.pos, this.nrm);
@@ -65,7 +73,7 @@ export class Groomer {
       const H = [], B = []; for (let t = 0; t < L.length; t += 3) { const s = (hw[L[t]] + hw[L[t + 1]] + hw[L[t + 2]]) / 3; (s > .5 ? H : B).push(L[t], L[t + 1], L[t + 2]); }
       this.sdfHead = yield* new Sdf(w(-.115, 1.45, -.13), [max(O[0] + .115, bx[3] + .03), bx[4] + .03, O[2] + .18], .008).build(H, H.length / 3, this.pos, this.nrm); this.sdfBody = yield* new Sdf(w(-.27, 1.18, -.2), w(.27, 1.52, .22), .01).build(B, B.length / 3, this.pos, this.nrm); for (const S of [this.sdfHead, this.sdfBody]) this._closed(S); if (this.garment) this._dress(this.sdfBody, this.garment);
     }
-    this.sdfKey = key; return this.sdf;
+    const { sdf, bare, sdfHead, sdfBody } = this; this.grids[long] = long ? { sdf, bare, sdfHead, sdfBody } : { sdf, bare }; return sdf;
   }
   /** Height of neck, shoulders and clothes under any place: tells falling hair early that it has to go round the shoulder. */
   _ground() {
@@ -145,9 +153,9 @@ export class Groomer {
     return { at, inside, ang };
   }
   rank(u, w) { return rank(u, w); }
-  /** S.only: grow just the centre lines of these roots, S.points each (for braids). */
+  /** S.only: grow just the centre lines of these roots, S.points each (for braids). S.outline: only the strands as they lie, nothing for drawing them (for matching a photo). */
   *scalp(S) {
-    const st = SCALP[S.style]; if (!st) return null; if (st.tie) return yield* tied(this, S, st); if (st.plait && !S.only) return yield* plait(this, S, st); const only = S.only, long = max(...st.len) * S.length > .075, sdf = yield* this._sdf(long), R = rng(S.seed || 7), O = this.org, sc = this.sc, K = S.points || st.K;
+    const st = SCALP[S.style]; if (!st) return null; if (st.tie) return yield* tied(this, S, st); if (st.plait && !S.only) return yield* plait(this, S, st); const only = S.only, long = dressed('scalp', S), sdf = yield* this._sdf(long), R = rng(S.seed || 7), O = this.org, sc = this.sc, K = S.points || st.K;
     const { at, inside, ang } = this._line(S.hairline, S.temples), rdir = [0, 1, 0];
     const thin = sat(S.thinning), crisp = st.edge || .009, lift0 = st.lift;
     const parted = st.flow === 'part', partX = max(-.05, min(.05, (S.part + (st.part || 0)) * .045)), partAt = z => partX * sm(-.075, -.02, z), extra_ = parted ? 1.5 : st.flow === 'radial' ? 0 : .7;
@@ -159,6 +167,7 @@ export class Groomer {
     const V = mix(.35, 1, sat(S.volume * 2)) + max(0, S.volume - .5) * 2.2, vol = st.vol * V, frizz = st.frizz * S.frizz * 2, clumpK = S.clump * 2;
     const len = new Float32Array(n), wid = new Float32Array(n), grey = new Float32Array(n), order = new Float32Array(n), side = new Int8Array(n), front = new Int8Array(n), bias = new Float32Array(n), raw = new Float32Array(n * K * 3), eff = new Float32Array(n), fly = new Uint8Array(n), lowr = new Float32Array(n), odds = Q.odds = new Float32Array(n);
     const hemY = st.hem ? this.chinY - st.hem * S.length - (1 - S.length) * .02 : st.cut != null ? this.chinY + st.cut - (S.length - 1) * .1 : -9;
+    const behind = long && parted ? sat(S.ears || 0) : 0, ears = behind ? this._ears() : null; // share of the locks that lie behind the ears
     const ground = st.hem ? this._ground() : null, DM = 90, D = new Float32Array(DM * 3), W = [.006, 1.712, -.034]; let cx = 0, cy = 0, cz = 0;
     const comb = (x, y, z, ny, s, i) => {      // direction the hair is combed at a place, in template axes
       const k = side[i]; switch (st.flow) {
@@ -177,14 +186,14 @@ export class Groomer {
       }
       L *= .3 + .7 * sm(-.004, st.round ? .02 : .013, e); // shorter towards the edge
       const baby = only ? 0 : 1 - sm(-.002, .010, e); if (!only) L *= mix(1, .5, baby * R()) * mix(1, .7 + .45 * R(), st.hem || st.cut != null ? .25 : 1) * (R() < .06 ? .6 : 1); if (st.flow === 'crop') L *= 1 + .35 * noise(tx * 75, 7, tz * 75); if (st.ragged) L *= 1 + st.ragged * top * (hash(lockId[i] * 29 + 3) - .6); 
-      if (st.flow === 'back') L *= 1 - .6 * sm(52, 68, a) * sm(112, 92, a) * sm(62, 80, b); const halo = R() < (st.halo || 0) * frizz * 5; if (halo) L *= .12 + .6 * R() ** 1.5; if (st.nape) L = min(L, mix(st.nape, 1, sm(hemY - .004, hemY + .022, ry))); const reach = max(.0012, L * adv); eff[i] = reach; wid[i] = st.w * 1e-6 * mix(1, .62, baby) * (.8 + .4 * R()); fly[i] = R() < .05 * frizz * (st.hem ? .6 : 1) ? 1 : 0;
+      if (st.flow === 'back') L *= 1 - .6 * sm(52, 68, a) * sm(112, 92, a) * sm(62, 80, b); const halo = R() < (st.halo || 0) * frizz * 5; if (halo) L *= .12 + .6 * R() ** 1.5; if (st.nape) L = min(L, mix(st.nape, 1, sm(hemY - .004, hemY + .022, ry))); if (behind === 1) { const q = ears[side[i] > 0 ? 0 : 1]; if (rz > q.edge(ry) && ry < q.top + .004) L = min(L, .004 + .012 * R()); } /* what grows before the ear stays short */ const reach = max(.0012, L * adv); eff[i] = reach; wid[i] = st.w * 1e-6 * mix(1, .62, baby) * (.8 + .4 * R()); fly[i] = R() < .05 * frizz * (st.hem ? .6 : 1) ? 1 : 0;
       let sd = 0; const cp = (x, y, z) => comb((x - O[0]) / sc, (y - O[1]) / sc, (z - O[2]) / sc, ny, 0, i); cp(rx, ry, rz); let d = cx * nx + cy * ny + cz * nz, ux = cx - d * nx, uy = cy - d * ny, uz = cz - d * nz, l = 1 / (hypot(ux, uy, uz) + 1e-9); ux *= l; uy *= l; uz *= l;
       const twist = (halo ? (R() - .5) * 1.6 : 0) + (st.mess || 0) * (st.even ? mix(.15, 1, sm(.02, .045, L)) : 1) * 2.4 * (noise(tx * 70 + 5, ty * 70, tz * 70) + .5 * noise(tx * 190, ty * 190, tz * 190 + 3)) + (R() - .5) * (.12 + .5 * frizz * (st.mess || .1) + (st.flow === 'crop' || st.flow === 'whorl' ? 3 * exp(-(((tx - W[0]) / .024) ** 2) - ((tz - W[2]) / .024) ** 2) * top : 0) + (st.flow === 'part' ? 2.6 * exp(-(((tx - .006) / .02) ** 2) - ((tz + .022) / .022) ** 2) : 0) + (st.soft ? 1.6 * exp(-(((tx - partAt(tz)) / .03) ** 2)) * top : 0)) + (st.soft ? 1.9 * top * noise(tx * 48 + 21, 5, tz * 48) : 0); // hairs cross at the crown and hide the skin
       const ct = cos(twist), stw = sin(twist), wx = ny * uz - nz * uy, wy = nz * ux - nx * uz, wz = nx * uy - ny * ux; ux = ux * ct + wx * stw; uy = uy * ct + wy * stw; uz = uz * ct + wz * stw;
       const brow = st.flow === 'crop' ? (st.brow ?? 1) * top * sm(.025, .075, tz) : 0; // the front of a crop stands up and forward instead of hanging like a brim; below 0 it falls onto the forehead
       const flat = st.flow === 'part' && !st.soft ? mix(.6, 1, min(1, sm(0, .03, abs(tx - partAt(tz))) + sm(-.02, -.06, tz))) : 1, rise = st.rise || (st.flow === 'part' ? st.hem ? .032 : .02 : .035); // little volume right at the parting
       const lf = min(1.5, lift0 * (parted ? 1 - (st.soft ? -.25 : st.lean ?? .6) * exp(-(((tx - partAt(tz)) / .016) ** 2)) * sm(-.06, -.03, tz) : 1) * mix(.6, 1.12, sat(S.volume)) + (R() - .5) * .3 + (halo ? .25 * R() : 0) + .62 * brow) * mix(1, .75, baby) * (1 - .6 * (st.snug || 0) * (1 - top)), cl = cos(lf), sl = sin(lf); let dx = ux * cl + nx * sl, dy = uy * cl + ny * sl, dz = uz * cl + nz * sl; if (st.flow === 'radial') { if (st.round) { dx = rdir[0]; dy = rdir[1]; dz = rdir[2]; } const j = (st.tilt || .4) + .25 * frizz; dx += (R() - .5) * j; dy += (R() - .5) * j; dz += (R() - .5) * j; l = 1 / hypot(dx, dy, dz); dx *= l; dy *= l; dz *= l; }
-      const inner = .043 + .02 * noise(tx * 70, ty * 70, tz * 70 + 9), steps = min(DM - 1, max(K - 1, Math.ceil(reach / (reach > .3 ? .011 : long ? .0085 : .005)))), h = reach / steps, turn0 = 1 - exp(-h / (st.bend * (1 + max(0, brow)))), lk = lockId[i], layer = st.hem ? .45 * R() + .55 * hash(lk * 41 + 1) : R(), F = front[i], S0 = side[i], lead = .03 + .05 * hash(lk * 43 + 9), xt = F > 0 ? .05 + (st.spread || .096) * sat(sm(20, 100, a) * .75 + .5 * hash(lk * 47 + 5) - .12) : 0, xout = (F > 0 ? .118 : .088) + .03 * hash(lk * 53 + 5), snug = 1 - (st.snug || 0) * (1 - top), off0 = vol * snug * min(1, flat) * (.2 + .8 * layer) + (halo ? .002 + .009 * R() ** 2 : 0), hemJ = hemY + (st.frame && F > 0 ? st.layers * sm(70, 30, a) * sm(.035, .012, e) * sm(.25, .8, hash(lk * 61 + 3)) : 0) + (st.layers ? .06 * hash(lk * 67 + 1) ** 2 : 0) + (R() - .5) * (R() < .3 ? .05 : .018) * (st.hem ? 1.6 : .8) + (st.hem ? .03 * noise(tx * 24, ty * 24, tz * 24) + .016 * noise(tx * 60, ty * 60, tz * 60) : .006 * noise(tx * 45, ty * 45, tz * 45)); const turn = halo ? turn0 * .6 : turn0; if (halo) { fly[i] = 2; wid[i] *= .7; } let x = rx, y = ry, z = rz, used = steps, fr = 1; D[0] = x; D[1] = y; D[2] = z; const radial = st.flow === 'radial';
+      const inner = .043 + .02 * noise(tx * 70, ty * 70, tz * 70 + 9), steps = min(DM - 1, max(K - 1, Math.ceil(reach / (reach > .3 ? .011 : long ? .0085 : .005)))), h = reach / steps, turn0 = 1 - exp(-h / (st.bend * (1 + max(0, brow)))), lk = lockId[i], layer = st.hem ? .45 * R() + .55 * hash(lk * 41 + 1) : R(), F = front[i], S0 = side[i], lead = .03 + .05 * hash(lk * 43 + 9), xt = F > 0 ? .05 + (st.spread || .096) * sat(sm(20, 100, a) * .75 + .5 * hash(lk * 47 + 5) - .12) : 0, xout = (F > 0 ? .118 : .088) + .03 * hash(lk * 53 + 5), snug = 1 - (st.snug || 0) * (1 - top), off0 = vol * snug * min(1, flat) * (.2 + .8 * layer) + (halo ? .002 + .009 * R() ** 2 : 0), hemJ = hemY + (st.frame && F > 0 ? st.layers * sm(70, 30, a) * sm(.035, .012, e) * sm(.25, .8, hash(lk * 61 + 3)) : 0) + (st.layers ? .06 * hash(lk * 67 + 1) ** 2 : 0) + (R() - .5) * (R() < .3 ? .05 : .018) * (st.hem ? 1.6 : .8) + (st.hem ? .03 * noise(tx * 24, ty * 24, tz * 24) + .016 * noise(tx * 60, ty * 60, tz * 60) : .006 * noise(tx * 45, ty * 45, tz * 45)); const turn = halo ? turn0 * .6 : turn0; if (halo) { fly[i] = 2; wid[i] *= .7; } const ear = behind && (behind === 1 || hash(lk * 97 + 13) < behind) ? ears[S0 > 0 ? 0 : 1] : null; let x = rx, y = ry, z = rz, used = steps, fr = 1; D[0] = x; D[1] = y; D[2] = z; const radial = st.flow === 'radial';
       for (let k = 1; k <= steps; k++) {
         const s = k * h; let px = 0, py = 0, pz = 0, g = st.fall * sm(.0, .1, s) * 1.3; if (!radial || long) { sd = radial || sd > .05 ? sdf.at(x, y, z) : sdf.soft(x, y, z); nx = sdf.gx; ny = sdf.gy; nz = sdf.gz; }
         if (!radial) {
@@ -194,6 +203,8 @@ export class Groomer {
             const q = sm(.11, .03, y - this.chinY), clr = .0012 + off0 * .4, near = sm(.011, .001, sd - clr), X = S0 * (x - O[0]), gy = ground(x, z), over = sm(lead, .004, y - gy) * sm(hemY + .01, hemY + .07, gy), gn = min(0, -ny) * near * 1.02; px *= 1 - q; py *= 1 - q; pz *= 1 - q; px -= gn * nx * .12 * q; py -= gn * ny * g * q; pz -= gn * nz * g * q;
             pz += F * q * over * 1.35; px += S0 * q * (F > 0 ? max(-.4, min(.6, (xt - X) * 12)) * sm(-.03, .05, this.chinY - y) : 0) - S0 * q * 1.6 * sm(xout - .012, xout + .02, X); if (X > .16 && near > .3 && ny > .6 && k > 4) { fr = 0; used = k; wid[i] = 0; /* would end up lying on the arm: left out */ D[3 * k] = x; D[3 * k + 1] = y; D[3 * k + 2] = z; break; }
             const lift = (clr - sd) * 45 * sm(.02, .004, sd - clr) * q; if (lift > 0 || ny > -.1) { px += nx * lift; py += ny * lift; pz += nz * lift; } }
+          if (ear && y > ear.low - .012 && z > ear.edge(y) - .008) { // back over the ear, down behind it
+            const e = z - ear.edge(y), line = ear.top + .006 + .55 * max(0, z - ear.front), q = sm(-.008, .004, e) * sm(.016, 0, y - line) * sm(ear.low - .012, ear.low - .004, y); px *= 1 - .8 * q; py = py * (1 - q) + q * 1.1 * sm(.004, -.01, y - ear.top - .004) * sm(0, .006, e); pz = pz * (1 - q) - 1.6 * q; g *= 1 - q; }
         } else { px = dx; py = dy; pz = dz; }
         py -= g; l = 1 / (hypot(px, py, pz) + 1e-6); dx += (px * l - dx) * turn; dy += (py * l - dy) * turn; dz += (pz * l - dz) * turn; l = 1 / (hypot(dx, dy, dz) + 1e-9); dx *= l; dy *= l; dz *= l; let X = x + dx * h, Y = y + dy * h, Z = z + dz * h;
         if (long || !radial) { const cl = min(.0012, s * .5) + (long ? off0 * .35 * (1 - exp(-s / .05)) : 0); sd = sdf.at(X, Y, Z); if (sd < cl) { if (!radial) sdf.soft(X, Y, Z); const m = cl - sd; X += sdf.gx * m; Y += sdf.gy * m; Z += sdf.gz * m; dx = X - x; dy = Y - y; dz = Z - z; l = 1 / (hypot(dx, dy, dz) + 1e-9); dx *= l; dy *= l; dz *= l; } }
@@ -211,11 +222,12 @@ export class Groomer {
     // clumps: strands lean towards the nearest tuft guide, tuft guides towards the nearest lock guide
     const shade = Q.shade = new Float32Array(n); for (let i = 0; i < n; i++) { const t = tuftOf[i] < 0 ? i : tuftOf[i], l = t < N2 && lockOf[t] >= 0 ? lockOf[t] : t; shade[i] = sat(.5 + (hash(l * 31 + 7) - .5) * .5 + (hash(t * 37 + 3) - .5) * .5 + (hash(i * 29 + 11) - .5) * .6); } for (let i = N2; i < n; i++) if (tuftOf[i] >= 0 && hash(i * 23 + 1) < (st.mix ?? .2)) grey[i] = grey[tuftOf[i]] * .9 + grey[i] * .1; for (let i = 0; i < n; i++) if (fly[i]) grey[i] = .5 + .5 * grey[i]; /* a stray hair on its own is seen best: white ones only on mostly grey heads */ yield; const a1 = min(.95, st.lock[1] * clumpK), a2 = min(.97, st.tuft[1] * clumpK), pf = (t, a) => a * (t < .12 ? t * 2.5 : .3 + .7 * pow((t - .12) / .88, .8));
     const far = st.lock[0] * 2 + .02, apart = (o, q) => sm(far * 1.8, far, hypot(raw[o] - raw[q], raw[o + 1] - raw[q + 1], raw[o + 2] - raw[q + 2])); let near = 1; // hairs that fall to different sides of the neck do not pull at each other
-    for (let i = N1; i < N2; i++) { const j = lockOf[i]; if (j < 0) continue; near = 1; const same = side[i] === side[j] && front[i] === front[j]; for (let k = 1; k < K; k++) { const o = (i * K + k) * 3, q = (j * K + k) * 3, w = pf(k / (K - 1), a1) * (same ? 1 : near = min(near, apart(o, q))); for (let e = 0; e < 3; e++) raw[o + e] += (raw[q + e] - raw[o + e]) * w; } }
-    const gd = N2; for (let i = gd; i < n; i++) { const j = tuftOf[i]; if (j < 0) continue; const loose = (fly[i] ? fly[i] > 1 ? .05 : long ? .55 : .25 : 1 - (st.loose ?? .35) * hash(i * 11 + 5)) * lowr[i] * (st.even ? sm(.010, .04, eff[i]) : 1); near = 1; const same = side[i] === side[j] && front[i] === front[j]; for (let k = 1; k < K; k++) { const o = (i * K + k) * 3, q = (j * K + k) * 3, w = pf(k / (K - 1), a2) * loose * (same ? 1 : near = min(near, apart(o, q))); for (let e = 0; e < 3; e++) raw[o + e] += (raw[q + e] - raw[o + e]) * w; } } yield;
-    yield* this._curl(raw, Q, n, K, eff, i => tuftOf[i] < 0 ? i : tuftOf[i], { rad, om, lock: st.wave ? i => { const t = tuftOf[i] < 0 ? i : tuftOf[i]; return t < N2 && lockOf[t] >= 0 ? lockOf[t] : t; } : null, coh: st.coh, flat: st.flat, wavy, frizz, fly, sdf, clear: long ? .0009 : .0005, amp: long ? .013 : .0095 }); yield;
+    const stub = (i, j) => behind === 1 && min(eff[i], eff[j]) < .025; /* short hair before a free ear keeps to itself */
+    for (let i = N1; i < N2; i++) { const j = lockOf[i]; if (j < 0 || stub(i, j)) continue; near = 1; const same = side[i] === side[j] && front[i] === front[j]; for (let k = 1; k < K; k++) { const o = (i * K + k) * 3, q = (j * K + k) * 3, w = pf(k / (K - 1), a1) * (same ? 1 : near = min(near, apart(o, q))); for (let e = 0; e < 3; e++) raw[o + e] += (raw[q + e] - raw[o + e]) * w; } }
+    const gd = N2; for (let i = gd; i < n; i++) { const j = tuftOf[i]; if (j < 0 || stub(i, j)) continue; const loose = (fly[i] ? fly[i] > 1 ? .05 : long ? .55 : .25 : 1 - (st.loose ?? .35) * hash(i * 11 + 5)) * lowr[i] * (st.even ? sm(.010, .04, eff[i]) : 1); near = 1; const same = side[i] === side[j] && front[i] === front[j]; for (let k = 1; k < K; k++) { const o = (i * K + k) * 3, q = (j * K + k) * 3, w = pf(k / (K - 1), a2) * loose * (same ? 1 : near = min(near, apart(o, q))); for (let e = 0; e < 3; e++) raw[o + e] += (raw[q + e] - raw[o + e]) * w; } } yield;
+    yield* this._curl(raw, Q, n, K, eff, i => tuftOf[i] < 0 ? i : tuftOf[i], { rad, om, lock: st.wave ? i => { const t = tuftOf[i] < 0 ? i : tuftOf[i]; return t < N2 && lockOf[t] >= 0 ? lockOf[t] : t; } : null, coh: st.coh, flat: st.flat, wavy, frizz, fly, sdf, clear: long ? .0009 : .0005, amp: long ? .013 : .0095 }); yield; if (S.outline) return { n, K, world: raw, wid };
     let extra = null, guides = null; if (long) { const g = yield* this._guides(raw, Q, n, K, eff, side); extra = g.link; guides = g; }
-    this._under('scalp', raw, Q, n, K, len, wid, .0045, .0013, S.style === 'buzz' ? 1.7 : st.cover || 1.15, parted && !st.soft && (i => { const z = Q.tp[3 * i + 2]; return 1 - .6 * exp(-(((Q.tp[3 * i] - partAt(z) - .0016 * noise(z * 75, 1, 5)) / .0032) ** 2)) * sm(-.035, .01, z); })); yield; const o = this.pack(Q, K, raw, len, wid, grey, order, extra, yield* this._crevice(raw, Q, n, K, wid, len, S.style === 'buzz' ? .35 : st.crev || .8)); o.kind = 'scalp'; o.curly = om > 150; o.adv = adv; o.taper = st.taper; o.guides = guides; o.world = raw; o.wid = wid; o.len = len; o.long = long; o.maxLen = len.reduce((a, b) => max(a, b), 0); o.kept = 1; return o;
+    this._under('scalp', raw, Q, n, K, len, wid, .0045, .0013, S.style === 'buzz' ? 1.7 : st.cover || 1.15, parted && !st.soft && (i => { const z = Q.tp[3 * i + 2]; return 1 - .6 * exp(-(((Q.tp[3 * i] - partAt(z) - .0016 * noise(z * 75, 1, 5)) / .0032) ** 2)) * sm(-.035, .01, z); })); yield; const o = this.pack(Q, K, raw, len, wid, grey, order, extra, yield* this._crevice(raw, Q, n, K, wid, len, S.style === 'buzz' ? .35 : st.crev || .8)); o.kind = 'scalp'; o.curly = om > 150; o.adv = adv; o.taper = st.taper; o.guides = guides; o.world = raw; o.wid = wid; o.len = len; o.long = long; return o;
   }
   /** For points 0..n the index of the nearest guide among points 0..m on the same side of the part (-1 for guides themselves). */
   _nearest(p, side, n, m, size) {
@@ -237,7 +249,7 @@ export class Groomer {
       for (let k = 1; k < K; k++) { const q = 3 * k; if (sdf) { const d = sdf.at(P[q], P[q + 1], P[q + 2]), m = min(clear, k * .0004); if (d < m) { P[q] += sdf.gx * (m - d); P[q + 1] += sdf.gy * (m - d); P[q + 2] += sdf.gz * (m - d); } } raw[o + q] = P[q]; raw[o + q + 1] = P[q + 1]; raw[o + q + 2] = P[q + 2]; }
     }
   }
-  /** A few hundred strands that are simulated; every other strand follows its nearest three. */
+  /** A few hundred strands that are simulated; every other strand follows its nearest two. */
   *_guides(raw, Q, n, K, eff, side) {
     const M = min(n, 240), KG = 14, id = []; let r2 = .0125 ** 2; for (let pass = 0; pass < 6 && id.length < M; pass++) { for (let i = 0; i < min(n, 6000) && id.length < M; i++) { let ok = true; for (const j of id) { if (side[i] !== side[j]) continue; const d = (Q.p[3 * i] - Q.p[3 * j]) ** 2 + (Q.p[3 * i + 1] - Q.p[3 * j + 1]) ** 2 + (Q.p[3 * i + 2] - Q.p[3 * j + 2]) ** 2; if (d < r2) { ok = false; break; } } if (ok) id.push(i); } r2 *= .55; }
     const m = id.length, pos = new Float32Array(m * KG * 3), len = new Float32Array(m); id.forEach((i, g) => { len[g] = eff[i]; for (let k = 0; k < KG; k++) { const u = k / (KG - 1) * (K - 1), a = min(K - 2, u | 0), w = u - a; for (let e = 0; e < 3; e++) pos[(g * KG + k) * 3 + e] = mix(raw[(i * K + a) * 3 + e], raw[(i * K + a + 1) * 3 + e], w); } });
@@ -247,7 +259,7 @@ export class Groomer {
 
   // ------------------------------------------------------------------ beard
   *beard(S) {
-    const st = BEARD[S.style]; if (!st || S.density <= 0) return null; const sdf = yield* this._sdf(this.sdfKey?.endsWith('true') || false), R = rng(S.seed || 21), K = st.K, stub = S.style === 'stubble', only = st.area;
+    const st = BEARD[S.style]; if (!st || S.density <= 0) return null; const long = dressed('beard', S), sdf = yield* this._sdf(long || !!this.out.scalp?.long), R = rng(S.seed || 21), K = st.K, stub = S.style === 'stubble', only = st.area;
     const inside = (x, y, z) => {              // metres inside the beard area; negative outside
       const ax = abs(x), a = Math.atan2(ax, z - ZB) / DEG, Y = (y - 1.4) * 1000, wob = 2.4 * noise(x * 90, y * 90, z * 90) + 1.2 * noise(x * 240, y * 240, z * 240); let e = min(CHEEK(a) - Y, (Y - NECK(a)) * .9) + wob; e = min(e, (97 - a) * 1.1 + wob * .7);
       const lx = min(1, ax / .0285), lip = sqrt(1 - lx * lx), up = 130.8 + 12.2 * lip * (1 - .12 * exp(-sq(ax / .004))), dn = 130.2 - 8.2 * lip; if (ax < .0285) e = min(e, Y > 130.5 ? Y - up : dn - Y); else e = min(e, hypot(ax * 1000 - 27.5, (Y - 130.5)) - .8);
@@ -278,7 +290,7 @@ export class Groomer {
     }
     const tuft = this._nearest(Q.p, null, n, N2, st.tuft[0]), ck = st.tuft[1] * S.clump * 2; if (ck > 0) for (let i = N2; i < n; i++) { const j = tuft[i]; if (j < 0) continue; const lo = 1 - .5 * hash(i * 11 + 5); for (let k = 1; k < K; k++) { const w = min(.95, ck * pow(k / (K - 1), .8) * lo), q = (i * K + k) * 3, p = (j * K + k) * 3, s = min(1.3, eff[i] / (eff[j] + 1e-6)); for (let e = 0; e < 3; e++) { const g = raw[j * K * 3 + e] + (raw[p + e] - raw[j * K * 3 + e]) * s; raw[q + e] += (g - raw[q + e]) * w; } } } yield;
     if (!stub) yield* this._curl(raw, Q, n, K, eff, i => tuft[i] < 0 ? i : tuft[i], { rad, om, coh: st.coh, flat: st.flat, wavy: st.adv > .9, frizz: st.frizz * S.frizz * 2, fly, sdf, clear: .0002, amp: .007 }); yield;
-    this._under('beard', raw, Q, n, K, len, wid, .004, .0011, stub ? 1 : 1.3); const o = this.pack(Q, K, raw, len, wid, grey, order, null, stub ? null : yield* this._crevice(raw, Q, n, K, wid, len, .6)); o.kind = 'beard'; o.curly = om > 60; o.taper = stub ? .1 : .45; o.world = raw; o.wid = wid; o.len = len; o.maxLen = len.reduce((a, b) => max(a, b), 0); return o;
+    this._under('beard', raw, Q, n, K, len, wid, .004, .0011, stub ? 1 : 1.3); const o = this.pack(Q, K, raw, len, wid, grey, order, null, stub ? null : yield* this._crevice(raw, Q, n, K, wid, len, .6)); o.kind = 'beard'; o.curly = om > 60; o.taper = stub ? .1 : .45; o.world = raw; o.wid = wid; o.len = len; o.long = long; return o;
   }
 
   // ------------------------------------------------------------------ brows, lashes, fuzz: short hairs drawn as simple arcs from root direction to tip direction
@@ -341,14 +353,17 @@ export class Groomer {
   /** Density of scalp hair and beard in rest space, plus sky visibility for the hair itself. */
   *volume() {
     const L = ['scalp', 'beard'].map(k => this.out[k]).filter(Boolean); if (!L.length) return null; const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const o of L) { const w = o.world; for (let i = 0; i < w.length; i += 9) for (let e = 0; e < 3; e++) { if (w[i + e] < lo[e]) lo[e] = w[i + e]; if (w[i + e] > hi[e]) hi[e] = w[i + e]; } }
-    const V = new Volume(lo.map(v => v - .004), hi.map(v => v + .004)); for (const o of L) { const { world: w, K, n } = o; for (let i = 0; i < n; i++) { const a = o.len[i] / (K - 1) * o.wid[i] * .85; for (let k = 0; k < K - 1; k++) { const q = (i * K + k) * 3; V.add((w[q] + w[q + 3]) * .5, (w[q + 1] + w[q + 4]) * .5, (w[q + 2] + w[q + 5]) * .5, a); } if ((i & 16383) === 16383) yield; } } return yield* V.finish(this.sdf, this.out.scalp?.tie ? 480 : 0);
+    const V = new Volume(lo.map(v => v - .004), hi.map(v => v + .004)); for (const o of L) { const { world: w, K, n } = o; for (let i = 0; i < n; i++) { const a = o.len[i] / (K - 1) * o.wid[i] * .85; for (let k = 0; k < K - 1; k++) { const q = (i * K + k) * 3; V.add((w[q] + w[q + 3]) * .5, (w[q + 1] + w[q + 4]) * .5, (w[q + 2] + w[q + 5]) * .5, a); } if ((i & 16383) === 16383) yield; } } return yield* V.finish(yield* this._sdf(L.some(o => o.long)), this.out.scalp?.tie ? 480 : 0);
   }
-  /** job: {shape?:{pos, garment, key, eyes}, layers:{scalp:{...}, beard:{...}, ...}} -> {layers, volume?} with everything ready to upload. */
+  /** job: {shape?:{pos, garment, key, eyes}, layers:{scalp:{...}, beard:{...}, ...}, pose?} -> {layers, volume?} with everything ready to upload. Whoever uses the result calls taken().
+   *  Without that the next job starts from the layers as they were before this one, which was called off or came too late: beard and hair share the shadow volume and the picture on the skin. */
   *build(job) {
+    if (this.undo) Object.assign(this, this.undo); this.undo = { out: this.out, um: this.um }; this.out = { ...this.out }; this.um = { ...this.um };
     if (job.shape) { this.setShape(job.shape.pos, job.shape.garment, job.shape.key); this.eyes = job.shape.eyes; yield; } const res = { layers: {} };
-    for (const k of ['scalp', 'beard', 'brows', 'lashes', 'fuzz']) { if (!(k in job.layers)) continue; delete this.um[k]; const o = yield* this[k](job.layers[k], this.eyes); this.out[k] = o; if (o) { const { world, wid, len, ...send } = o; res.layers[k] = send; } else res.layers[k] = null; yield; }
+    for (const k of ['scalp', 'beard', 'brows', 'lashes', 'fuzz']) { if (!(k in job.layers)) continue; delete this.um[k]; const o = yield* this[k](job.layers[k], this.eyes); this.out[k] = o; if (o?.guides) { yield; prepare(o.guides, job.pose); } if (o) { const { world, wid, len, ...send } = o; res.layers[k] = send; } else res.layers[k] = null; yield; }
     if (['scalp', 'beard', 'brows', 'lashes'].some(k => k in job.layers)) res.under = this._underMap() || { none: true }; if ('scalp' in job.layers || 'beard' in job.layers) { res.volume = (yield* this.volume()) || { none: true }; res.volume.chin = this.chinY; } return res;
   }
+  taken() { this.undo = null; }
 }
 /** Buffers that can move to the page without copying. */
-export function transfers(r) { const s = new Set(), t = a => a?.buffer && s.add(a.buffer); for (const l of Object.values(r.layers)) if (l) { t(l.pts); t(l.A); t(l.B); if (l.guides) { t(l.guides.pos); t(l.guides.len); } } if (r.volume) t(r.volume.data); if (r.under) t(r.under.data); return [...s]; }
+export function transfers(r) { const s = new Set(), t = a => a?.buffer && s.add(a.buffer); for (const l of Object.values(r.layers)) if (l) { t(l.pts); t(l.A); t(l.B); if (l.guides) { t(l.guides.pos); t(l.guides.len); Object.values(l.guides.rig).forEach(t); } } if (r.volume) t(r.volume.data); if (r.under) t(r.under.data); return [...s]; }

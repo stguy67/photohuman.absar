@@ -38,10 +38,10 @@ select{min-height:var(--row);padding-block:4px;appearance:none;background:#16161
 
 /* picture */
 #stage{position:absolute;inset:0 var(--panel) 0 0;background:#0b0b0b}
-#view{position:absolute;left:0;top:0;display:block;touch-action:none;cursor:grab;outline:none}
+#view{position:absolute;left:0;top:0;display:block;object-fit:cover;touch-action:none;cursor:grab;outline:none}
 #view.drag{cursor:grabbing}
 .plate{position:absolute;background:#0f0f0fd1;border-radius:12px}
-#brand{left:calc(12px + var(--sal));top:calc(12px + var(--sat));padding:0 13px;min-height:36px;display:flex;align-items:center;gap:9px;pointer-events:none;white-space:nowrap}
+#brand{left:calc(12px + var(--sal));top:calc(12px + var(--sat));padding:0 13px;min-height:max(36px,var(--row));display:flex;align-items:center;gap:9px;pointer-events:none;white-space:nowrap}
 #brand strong{font-size:14px;font-weight:620;letter-spacing:-.005em}
 #fps{color:#bebdb7;font-variant-numeric:tabular-nums}
 #fps:empty{display:none}
@@ -58,7 +58,9 @@ claude-share:not(:defined){display:none}
 #bar button:hover{background:#ffffff1f}
 #bar button[aria-pressed=true]{background:var(--on)}
 #bar button.square{padding:0;width:max(34px,var(--row))}
-.narrow #bar .motions{display:none}
+.narrow #bar .motions,.mid #bar .whole{display:none}
+/* hardly any picture beside the panel: name and Render photo, View and Life must not cover each other */
+.slim #fps{display:none}.slim #bar button{padding-inline:4px}.slim #bar>div+div{margin-inline-start:2px;padding-inline-start:3px}
 .pop{position:absolute;background:#131312;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px #0009;z-index:3}
 #photo{right:calc(12px + var(--sar));top:calc(56px + var(--sat));width:min(292px,calc(100% - 24px));max-height:calc(100% - 70px - var(--sat));overflow:auto;padding:14px;display:grid;gap:12px}
 #photo>div{display:grid;gap:12px}
@@ -88,6 +90,7 @@ h3{font-size:13px;font-weight:620;line-height:20px}
 .empty{padding-top:4px}
 .grid{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));gap:var(--gap)}
 .grid button{padding-inline:4px;line-height:1.25}
+.grid[style*="--cols: 4"]{column-gap:5px;font-size:.96em}
 .field{display:grid;gap:7px}
 .flabel{display:flex;justify-content:space-between;gap:10px;color:var(--dim)}
 .flabel .now{color:var(--ink)}
@@ -120,6 +123,7 @@ button.chip[aria-pressed=true] i{transform:scale(.76)}
 button.switch{display:flex;align-items:center;justify-content:space-between;width:100%;padding:0;border:0;background:none;color:var(--dim);text-align:start}
 button.switch:hover{background:none;color:var(--ink)}
 button.switch[aria-checked=true]{color:var(--ink)}
+.switch small{display:block;color:var(--dim);font-size:13px;line-height:1.35}.switch small:empty{display:none}
 .switch i{width:34px;height:20px;border-radius:10px;background:#3a3a37;position:relative;transition:background-color .15s;flex:none}
 .switch i::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#b9b8b1;transition:transform .15s,background-color .15s}
 .switch[aria-checked=true] i{background:var(--on)}
@@ -128,8 +132,6 @@ button.switch[aria-checked=true]{color:var(--ink)}
 .colorrow label{color:var(--dim)}
 input[type=color]{width:44px;height:28px;padding:0;border:1px solid var(--line);border-radius:7px;background:none;cursor:pointer}
 input[type=color]::-webkit-color-swatch-wrapper{padding:3px}input[type=color]::-webkit-color-swatch{border:0;border-radius:4px}
-.selrow{display:grid;grid-template-columns:96px 1fr;align-items:center}
-.selrow label{color:var(--dim)}
 .sub{display:grid;gap:var(--gap);padding:2px 0 8px}
 .lampdir{display:grid;grid-template-columns:108px 1fr;gap:14px;align-items:center;padding-block:4px 6px}
 .lampdir>div:last-child{display:grid;gap:7px;justify-items:start}
@@ -142,6 +144,8 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:3px}input[type=color]::-
 button.drawn{display:grid;gap:3px;justify-items:center;align-content:center;padding:7px 4px 6px;font-weight:400}
 button.drawn svg{width:100%;max-width:74px;height:auto;display:block;opacity:.85}
 button.drawn[aria-pressed=true] svg{opacity:1}
+button.drawn.small{padding:6px 2px;line-height:1.2}button.drawn.small:has(svg){align-content:start}
+button.drawn.small svg{max-width:46px}
 
 /* pictures you pick */
 button.thumb{padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:start;border-radius:10px;font-weight:400}
@@ -178,7 +182,7 @@ input.text:focus{border-color:#6b6a65;outline:none}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
 
 /* a person from a photo */
-#add{position:absolute;inset:0;z-index:6;background:#0b0b0b;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,27vw);gap:clamp(20px,3.4vw,56px);padding:calc(clamp(16px,3vw,44px) + var(--sat)) calc(clamp(16px,3.4vw,56px) + var(--sar)) calc(clamp(16px,3vw,44px) + var(--sab)) calc(clamp(16px,3vw,44px) + var(--sal));transition:opacity .4s}
+#add{position:absolute;inset:0;z-index:6;background:#0b0b0b;display:grid;grid-template-columns:minmax(0,1fr) minmax(min(300px,78vw),27vw);gap:clamp(20px,3.4vw,56px);padding:calc(clamp(16px,3vw,44px) + var(--sat)) calc(clamp(16px,3.4vw,56px) + var(--sar)) calc(clamp(16px,3vw,44px) + var(--sab)) calc(clamp(16px,3vw,44px) + var(--sal));transition:opacity .4s}
 #add.gone{opacity:0;pointer-events:none}
 #add .pic{position:relative;min-height:0}
 #add canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -195,6 +199,7 @@ input.text:focus{border-color:#6b6a65;outline:none}
 .steps .past{color:#bebdb7}.steps .past i{background:#ffffff26;box-shadow:none}.steps .past .icon{opacity:1}
 .steps .now{color:#fff}.steps .now i{border:2.5px solid #ffffff38;border-top-color:#fff;box-shadow:none;animation:turn .9s linear infinite}
 #add .prog{width:min(300px,100%);display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums}#add .bar{flex:1}.count{display:none;color:#bebdb7}
+#add .field{width:min(300px,100%)}
 #add .btns button{min-height:max(38px,var(--row));padding-inline:18px;border-radius:10px}
 #add .note{max-width:44ch}
 .quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -206,7 +211,7 @@ input.text:focus{border-color:#6b6a65;outline:none}
 #dropzone p{font-size:15px;color:#d3d2cc}
 @media (max-width:760px) and (max-aspect-ratio:6/5){
 #add{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:18px;padding:calc(14px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal))}
-#add .side{gap:13px;width:100%;align-self:end}#add .prog{width:100%}.count{display:block}#add h2{font-size:26px}
+#add .side{gap:13px;width:100%;align-self:end}#add :is(.prog,.field){width:100%}.count{display:block}#add h2{font-size:26px}
 .steps{display:none}
 #add .btns{width:100%}#add .btns button{flex:1 1 auto}
 }
@@ -235,6 +240,8 @@ dialog.result{width:auto;max-width:calc(100vw - 32px);background:#0f0f0f;overflo
 #app:not(.x) #toast{translate:calc(var(--panel) / -2) 0}
 #toast.on{opacity:1;transform:none}
 #toast.act{display:flex;align-items:center;gap:14px;padding:5px 6px 5px 15px;pointer-events:auto}
+/* above the photo dialog, where nothing is written */
+#app:has(>#add:not([hidden],.gone)) #toast{z-index:8;top:calc(16px + var(--sat));bottom:auto;translate:none;background:var(--raise2)}
 #toast button{border-color:transparent;background:#ffffff1f}#toast button:hover{background:#ffffff3a}
 
 /* loading and errors */
