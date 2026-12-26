@@ -10,8 +10,14 @@ export function codeHash(root, entry) {
   const seen = new Map(), walk = f => { if (seen.has(f) || !existsSync(f)) return; const s = readFileSync(f, 'utf8'); seen.set(f, sha(s)); for (const m of s.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]|new URL\(\s*['"](\.[^'"]+\.m?js)['"]/g)) walk(path.resolve(path.dirname(f), m[1] || m[2])); };
   walk(path.join(root, entry)); return sha([...seen].map(([f, h]) => path.relative(root, f) + h).sort().join());
 }
-/** Hash over everything of a working copy that can change a picture, and over this tool's own part in it. */
-export function everything(root) { const h = [], walk = d => { for (const f of readdirSync(path.join(root, d)).sort()) { const p = d + '/' + f, s = statSync(path.join(root, p)); if (s.isDirectory()) walk(p); else if (p !== 'src/photo/likeness.js') /* only measures */ h.push(p + sha(readFileSync(path.join(root, p)))); } }; walk('src'); walk('assets'); for (const f of ['page.js', 'light.js', 'memo.js']) h.push(sha(readFileSync(path.join(HERE, f)))); return sha(h.join() + STILL); }
+/** Everything in a working copy that can change a picture: [path, size, time] per file. likeness.js only measures. */
+function contents(root) { const L = [], walk = d => { for (const f of readdirSync(path.join(root, d)).sort()) { const p = d + '/' + f, s = statSync(path.join(root, p)); if (s.isDirectory()) walk(p); else if (p !== 'src/photo/likeness.js') L.push([p, s.size, s.mtimeMs]); } }; walk('src'); walk('assets'); return L; }
+/** Hash over all of it and over this tool's own part in a picture. */
+export const everything = root => sha([...contents(root).map(([p]) => p + sha(readFileSync(path.join(root, p)))), ...['page.js', 'light.js', 'memo.js'].map(f => sha(readFileSync(path.join(HERE, f))))].join() + STILL);
+/** Changes when a file is written, so that a run notices when somebody works on the copy it is measuring. */
+export const stamp = root => contents(root).join();
+/** Hash over the part of this tool that decides about light and drawing. */
+export const drawing = () => sha(...['page.js', 'light.js'].map(f => readFileSync(path.join(HERE, f)))).slice(0, 16);
 /** The search for the hair gives up after some seconds, so a busy computer would find other hair in the same photo than a free one. Here its clock stands still and it always finishes. */
 const SEARCH = '/src/photo/hairmatch.js', STILL = 'const performance = { now: () => 0 };';
 /** Hash over the data the photo steps read. */
@@ -33,7 +39,7 @@ export async function serve({ root, ruler, cache, out, inputs, maxCacheMB = 150 
     }
     if (u.startsWith('/__c/')) { const f = path.join(cache, path.basename(u)); if (!existsSync(f)) return send(r, 204); stats.hits++; const now = new Date(); utimes(f, now, now).catch(() => {}); return send(r, 200, await readFile(f)); }
     if (mem.has(u)) return send(r, 200, mem.get(u)); if (u === '/evaluate.html') return file(r, path.join(HERE, 'page.html')); if (u.startsWith('/__t/')) return file(r, path.join(HERE, path.basename(u))); if (u.startsWith('/__o/')) return file(r, path.join(out, u.slice(5))); if (u.startsWith('/__in/')) return file(r, inputs[+u.slice(6)]); if (u.startsWith('/__r/')) return file(r, path.join(ruler, u.slice(5)));
-    if (/^\/assets\/env\/eval.*\.jpg$/.test(u)) return file(r, path.join(root, 'assets/env', readdirSync(path.join(root, 'assets/env')).find(f => f.endsWith('.jpg')))); // the made-up light has no picture of a room; the backdrop is plain
+    const own = u.match(/^\/assets\/env\/eval_\d+(\D.*)$/); if (own) return file(r, path.join(root, 'assets/env', JSON.parse(readFileSync(path.join(root, 'assets/env/index.json'), 'utf8')).envs[0].id + own[1])); // the made-up light has no room of its own; the engine gets the first one's and does not show it, the backdrop is plain
     if (u === SEARCH && existsSync(path.join(root, u))) return send(r, 200, STILL + await readFile(path.join(root, u), 'utf8'), MT['.js']);
     if (wrap[u] && query !== 'raw') return send(r, 200, wrap[u], MT['.js']); return file(r, path.join(root, u));
   } catch (e) { send(r, 500, String(e)); } }).listen(0, '127.0.0.1'); await new Promise(r => srv.on('listening', r));

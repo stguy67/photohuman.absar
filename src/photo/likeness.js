@@ -6,29 +6,33 @@ const { min, max, abs, hypot, sqrt, exp, log, floor, ceil, round } = Math;
 
 // ---- the scale ----
 const ARC = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]].map(p => p.map(v => v / 112)); // where eyes, tip of the nose and corners of the mouth lie in the 112 x 112 pictures nearly all face networks are trained on
-/** The face matching networks. at: where the five points have to lie; hundred: how alike two different photos of one person are to this network on average, measured with the five points of finder() on 100 (SFace, dlib) and 60 (AuraFace) pairs of real press photos; zero: the same for a photo and somebody else's 3D person, used when there is no cohort. */
+/** The face matching networks. at: where the five points have to lie; hundred: how alike two photos of one real person are to this network on average when they come from the same occasion and show the same pose, expression and light, measured with finder() and chip() on pairs of real press photos; snapshot: the same for any two photos of one person; zero: for a photo and somebody else's 3D person, used when there is no cohort. */
 export const NETS = {
-  sface: { name: 'SFace', file: 'sface16.onnx', side: 112, at: ARC, hundred: .65, zero: .13 },
-  aura: { name: 'AuraFace', file: 'auraface8.onnx', side: 112, at: ARC, mean: 127.5, scale: 1 / 127.5, hundred: .59, zero: .1 },
-  dlib: { name: 'dlib', file: 'dlib.onnx', side: 150, at: [[.22733, .22140], [.75281, .22123], [.490127, .515625], [.254149, .780233], [.726104, .780233]].map(p => p.map(v => (v + .25) / 1.5)), plain: true, hundred: .55, zero: .2 },
+  sface: { name: 'SFace', file: 'sface16.onnx', side: 112, at: ARC, hundred: .75, snapshot: .66, zero: .13 },
+  aura: { name: 'AuraFace', file: 'auraface8.onnx', side: 112, at: ARC, mean: 127.5, scale: 1 / 127.5, hundred: .72, snapshot: .58, zero: .1 },
+  dlib: { name: 'dlib', file: 'dlib.onnx', side: 150, at: [[.22733, .22140], [.75281, .22123], [.490127, .515625], [.254149, .780233], [.726104, .780233]].map(p => p.map(v => (v + .25) / 1.5)), plain: true, hundred: .63, snapshot: .55, zero: .2 },
 };
-/** The parts of the headline. weight: share in it; hundred and zero: the raw value that counts as 100 % (as close as measuring gets) and as 0 % (the average other person). Fixed before the first run and not fitted to anybody's results; where they come from is in docs/LIKENESS.md. */
+/** The parts of the headline. weight: share in it; hundred and zero: the raw value that counts as 100 % (as close as measuring gets) and as 0 % (the average other person). The weights were fixed before the first run. The 0 % marks are what 25 strangers got on average who were drawn and measured in the same way (evaluate.mjs --controls). Do not move any of them to make a result look better; docs/LIKENESS.md says where each comes from. */
 export const PARTS = {
-  match: { name: 'Face match', weight: 40, unit: '%' },
-  shape: { name: 'Face shape', weight: 10, hundred: .6, zero: 2.07, unit: 'mm' },
-  features: { name: 'Eyes, brows, nose, mouth', weight: 15, hundred: .5, zero: 1.76, unit: 'mm' },
-  hair: { name: 'Hair outline', weight: 14, hundred: .05, zero: .31, unit: 'of the outline differs' },
-  haircolour: { name: 'Hair colour', weight: 6, hundred: 4, zero: 28, unit: 'Lab' },
-  detail: { name: 'Lines and pores', weight: 7, hundred: .12, zero: .55, unit: 'log' },
+  match: { name: 'Face match', weight: 43, unit: '%' },
+  shape: { name: 'Face shape', weight: 11, hundred: .6, zero: 2.57, unit: 'mm' },
+  features: { name: 'Eyes, brows, nose, mouth', weight: 16, hundred: .5, zero: 2.2, unit: 'mm' },
+  hair: { name: 'Hair outline', weight: 15, hundred: .05, zero: .23, unit: 'of the outline differs' },
+  haircolour: { name: 'Hair colour', weight: 7, hundred: 4, zero: 40, unit: 'Lab' },
+  detail: { name: 'Lines and folds', weight: 8, hundred: .9, zero: .29, unit: 'of the lines are in the right place' },
 };
+/** Where two everyday snapshots of one real person stand in the face match, in %. */
+export const SNAPSHOTS = 80;
 /** No part may pull the headline down by more than this: worse than that is just wrong. */
 export const FLOOR = -60;
 const percent = (v, zero, hundred) => max(FLOOR, min(100, 100 * (v - zero) / (hundred - zero)));
 /** Similarities { net: value } -> { percent, nets: { net: percent } }. zeros: how alike this photo is to other people's 3D persons on average, by network. */
 export function faceMatch(sim, zeros = {}) { const nets = {}; let s = 0, n = 0; for (const k in sim) { nets[k] = percent(sim[k], zeros[k] ?? NETS[k].zero, NETS[k].hundred); s += nets[k]; n++; } return { percent: s / n, nets }; }
-/** Raw values { shape: mm, ... } and the face match in % -> { percent, parts }. A part that is null could not be measured and is left out. A value that is not a number is an error, never a score. */
+/** Weight of a part. On turned heads the points for shape and features are read less exactly (up to twice the error), so these two count less from 20 degrees on, and half from 45. */
+export const weightOf = (k, turned = 0) => PARTS[k].weight * (k === 'shape' || k === 'features' ? 1 - .5 * min(1, max(0, (turned - 20) / 25)) : 1);
+/** Raw values { shape: mm, ..., turned: degrees } and the face match in % -> { percent, parts }. A part that is null could not be measured and is left out. A value that is not a number is an error, never a score. */
 export function headline(raw, match) {
-  const parts = { match }; for (const k in PARTS) if (k !== 'match' && raw[k] != null) parts[k] = percent(raw[k], PARTS[k].zero, PARTS[k].hundred); let s = 0, w = 0; for (const k in parts) { if (!Number.isFinite(parts[k])) throw new Error(`the part ${k} has no value`); s += parts[k] * PARTS[k].weight; w += PARTS[k].weight; } return { percent: max(0, min(100, s / w)), parts };
+  const parts = { match }; for (const k in PARTS) if (k !== 'match' && raw[k] != null) parts[k] = percent(raw[k], PARTS[k].zero, PARTS[k].hundred); let s = 0, w = 0; for (const k in parts) { if (!Number.isFinite(parts[k])) throw new Error(`the part ${k} has no value`); const q = weightOf(k, raw.turned); s += parts[k] * q; w += q; } return { percent: max(0, min(100, s / w)), parts };
 }
 
 // ---- face matching ----
@@ -59,8 +63,14 @@ export async function finder(ort, model) {
 
 // ---- what these networks hardly see: shape, hair, fine lines ----
 /** Which of the 729 points of the app's landmark network belong to what; I: assets/photo/points.json. */
-export function regions(I) { const t = I.tpl, on = f => Array.from({ length: t.length / 3 }, (_, i) => i).filter(i => +I.face[i] && f(abs(t[i * 3]), t[i * 3 + 1])); return { face: on(() => true), eyes: on((x, y) => abs(y - .297) < .014 && x > .012 && x < .055), brows: on((x, y) => y > .311 && y < .334 && x > .008 && x < .06), nose: on((x, y) => y > .245 && y < .3 && x < .022), mouth: on((x, y) => y > .215 && y < .242 && x < .034), left: i => t[i * 3] >= 0 }; }
+export function regions(I) { const t = I.tpl, on = f => Array.from({ length: t.length / 3 }, (_, i) => i).filter(i => +I.face[i] && f(abs(t[i * 3]), t[i * 3 + 1])); return { tpl: t, face: on(() => true), below: on((x, y) => y < .336) /* the brows and everything below */, eyes: on((x, y) => abs(y - .297) < .014 && x > .012 && x < .055), brows: on((x, y) => y > .311 && y < .334 && x > .008 && x < .06), nose: on((x, y) => y > .245 && y < .3 && x < .022), mouth: on((x, y) => y > .215 && y < .242 && x < .034), left: i => t[i * 3] >= 0 }; }
 const at = (p, L) => L.map(i => [p[i * 2], p[i * 2 + 1]]), rms = L => sqrt(L.reduce((s, v) => s + v * v, 0) / L.length);
+/** How far a head is turned to the side, in degrees, from its points alone: the camera that takes the average head to them (linear, least squares) tells from where it is seen. */
+export function turned(p, R) {
+  const N = new Float64Array(16), b = [new Float64Array(4), new Float64Array(4)]; for (const i of R.face) { const v = [R.tpl[i * 3], R.tpl[i * 3 + 1], R.tpl[i * 3 + 2], 1]; for (let r = 0; r < 4; r++) { for (let c = 0; c < 4; c++) N[r * 4 + c] += v[r] * v[c]; b[0][r] += v[r] * p[i * 2]; b[1][r] -= v[r] * p[i * 2 + 1]; } }
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) if (r !== c) { const k = N[r * 4 + c] / N[c * 4 + c]; for (let q = 0; q < 4; q++) N[r * 4 + q] -= k * N[c * 4 + q]; for (const v of b) v[r] -= k * v[c]; } const [u, v] = b.map(x => [0, 1, 2].map(k => x[k] / N[k * 5]));
+  return abs(Math.atan2(u[1] * v[2] - u[2] * v[1], u[0] * v[1] - u[1] * v[0])) * 180 / Math.PI;
+}
 /** Points of photo and person (x, y, x, y, ...), laid over each other by shift, turn and scale -> how far apart they lie, in mm. */
 export function apart(p, q, R, pxPerMm) { const [a, b, tx, ty] = place(at(q, R.face), at(p, R.face)), d = i => hypot(a * q[i * 2] - b * q[i * 2 + 1] + tx - p[i * 2], b * q[i * 2] + a * q[i * 2 + 1] + ty - p[i * 2 + 1]) / pxPerMm, f = ['eyes', 'brows', 'nose', 'mouth'].map(k => rms(R[k].map(d))); return { shape: rms(R.face.map(d)), features: f.reduce((s, v) => s + v) / 4 }; }
 /** Smallest convex outline round some points, filled: 1 inside. */
@@ -71,17 +81,25 @@ const lab = (d, i) => { const r = LIN[d[i]], g = LIN[d[i + 1]], b = LIN[d[i + 2]
 const median = L => { const s = Float32Array.from(L).sort(), n = s.length; return n % 2 ? s[n >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2; };
 /** Hair of photo and person, { picture, hair, face: masks 0..1, points } each; inside: which part of the picture the photo covers. Answers the share of the outline that differs and the distance of the two colours (null when neither has hair). Beard and brows are not counted, nor anything below the chin, where our own clothes begin. */
 export function hairApart(A, B, inside, R) {
-  const { width: w, height: h } = A.picture, P = at(A.points, R.face), Q = at(B.points, R.face), mean = (L, c) => L.reduce((s, p) => s + p[c], 0) / L.length, dx = round(mean(Q, 0) - mean(P, 0)), dy = round(mean(Q, 1) - mean(P, 1)), end = min(h - 1, floor(max(...P.map(p => p[1])) + .02 * h)), mid = [mean(P, 0), mean(at(A.points, R.nose), 1)], shut = hull(P, w, h), jaw = hull(P.filter(p => p[1] > mid[1]).map(p => [mid[0] + 1.3 * (p[0] - mid[0]), mid[1] + 1.3 * (p[1] - mid[1])]), w, h); let d = 0, all = 0, na = 0, nb = 0; const ca = [[], [], []], cb = [[], [], []], put = (c, v) => c.forEach((L, k) => L.push(v[k]));
+  const { width: w, height: h } = A.picture, P = at(A.points, R.face), Q = at(B.points, R.face), mean = (L, c) => L.reduce((s, p) => s + p[c], 0) / L.length, dx = round(mean(Q, 0) - mean(P, 0)), dy = round(mean(Q, 1) - mean(P, 1)), end = min(h - 1, floor(max(...P.map(p => p[1])) + .02 * h)), mid = [mean(P, 0), mean(at(A.points, R.nose), 1)], shut = hull(at(A.points, R.below), w, h) /* above the brows the forehead may be bare or covered, and that counts */, jaw = hull(P.filter(p => p[1] > mid[1]).map(p => [mid[0] + 1.3 * (p[0] - mid[0]), mid[1] + 1.3 * (p[1] - mid[1])]), w, h); let d = 0, all = 0, na = 0, nb = 0; const ca = [[], [], []], cb = [[], [], []], put = (c, v) => c.forEach((L, k) => L.push(v[k]));
   for (let y = 0; y < end; y++) for (let x = 0; x < w; x++) { const i = y * w + x, X = x + dx, Y = y + dy, j = X >= 0 && Y >= 0 && X < w && Y < h ? Y * w + X : -1; if (inside[i] < .5) continue; if (shut[i] || jaw[i]) { all += A.face[i]; continue; } /* the face itself, and round the jaw where a beard may stand out */ const a = A.hair[i], b = j < 0 ? 0 : B.hair[j]; d += abs(a - b); all += max(a, b) + A.face[i]; if (a > .8) { na++; put(ca, lab(A.picture.data, i * 4)); } if (b > .8) { nb++; put(cb, lab(B.picture.data, j * 4)); } }
   const least = .012 * w * h, one = na > least, two = nb > least; return { hair: d / all, haircolour: !one && !two ? null : one !== two ? 45 : hypot(...[0, 1, 2].map(k => median(ca[k]) - median(cb[k]))) };
 }
 /** Gaussian blur of a w x h plane, mirrored at the borders. */
 function blur(a, w, h, s) { const r = ceil(4 * s), k = Array.from({ length: 2 * r + 1 }, (_, i) => exp(-((i - r) ** 2) / 2 / s / s)), n = k.reduce((x, y) => x + y), run = (a, step, len, other, jump) => { const o = new Float32Array(a.length); for (let y = 0; y < other; y++) for (let x = 0; x < len; x++) { let t = 0; for (let i = -r; i <= r; i++) { let q = abs(x + i); if (q >= len) q = 2 * len - 2 - q; t += k[i + r] * a[y * jump + q * step]; } o[y * jump + x * step] = t / n; } return o; }; return run(run(a, 1, w, h, w), w, h, w, 1); }
-/** How much goes on in plain skin at three sizes, from pores (0.7 mm) to folds (7 mm): log of the contrast in each. */
-export function skinDetail({ picture, face, points }, R, pxPerMm) {
+/** Plain skin of a picture and what goes on in it at three sizes, from pores (0.7 mm) to folds (7 mm): { on: 0 or 1, bands: [three planes] }, or null. */
+function skinLines({ picture, face, points }, R, pxPerMm) {
   const { width: w, height: h, data } = picture, shut = new Uint8Array(w * h), side = (L, s) => at(points, L.filter(i => R.left(i) === s)), n = w * h; for (const m of [hull(side(R.eyes, true), w, h), hull(side(R.eyes, false), w, h), hull(side(R.brows, true), w, h), hull(side(R.brows, false), w, h), hull(at(points, R.mouth), w, h)]) for (let i = 0; i < n; i++) if (m[i]) for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) shut[min(n - 1, max(0, i + v * w + u))] = 1;
-  const on = Float32Array.from({ length: n }, (_, i) => face[i] > .85 && !shut[i] ? 1 : 0), L = Float32Array.from(on, (v, i) => v * log(max(lab(data, i * 4)[0], 3))); let m = 0; for (const v of on) m += v; if (m < 400) return null; const G = {}; for (const s of [.7, 1.5, 3.2, 7]) { const a = blur(L, w, h, s * pxPerMm), b = blur(on, w, h, s * pxPerMm); G[s] = a.map((v, i) => v / (b[i] + 1e-3)); }
-  return [[.7, 1.5], [1.5, 3.2], [3.2, 7]].map(([a, b]) => { let s = 0, q = 0; for (let i = 0; i < n; i++) if (on[i]) { const v = G[a][i] - G[b][i]; s += v; q += v * v; } return log(sqrt(max(0, q / m - (s / m) ** 2)) + 2e-3); });
+  const on = Float32Array.from({ length: n }, (_, i) => face[i] > .85 && !shut[i] ? 1 : 0), L = Float32Array.from(on, (v, i) => v * log(max(lab(data, i * 4)[0], 3))); let m = 0; for (const v of on) m += v; if (m < 400) return null; const G = [.7, 1.5, 3.2, 7].map(s => { const a = blur(L, w, h, s * pxPerMm), b = blur(on, w, h, s * pxPerMm); return a.map((v, i) => v / max(b[i], 1e-3)); });
+  return { on, bands: [0, 1, 2].map(k => G[k].map((v, i) => on[i] * (v - G[k + 1][i]))) };
+}
+/** How much of the lines, folds and pores of the photo is found in the person at the same place and with the same strength: 0 nothing, 1 all; mean of three sizes. The faces are laid over each other point by point (smooth over 8 mm), so that a wrong shape does not count here once more. */
+export function skinShared(A, B, R, pxPerMm) {
+  const a = skinLines(A, R, pxPerMm), b = skinLines(B, R, pxPerMm); if (!a || !b) return null; const { width: w, height: h } = A.picture, P = at(A.points, R.face), Q = at(B.points, R.face), G = 8, gw = ceil(w / G) + 1, gh = ceil(h / G) + 1, F = new Float32Array(gw * gh * 2), s2 = 2 * (8 * pxPerMm) ** 2;
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { let least = 1e9, n = 0, u = 0, v = 0; const d = P.map(p => { const q = ((p[0] - x * G) ** 2 + (p[1] - y * G) ** 2) / s2; least = min(least, q); return q; }); d.forEach((q, i) => { const k = exp(least - q); n += k; u += k * (Q[i][0] - P[i][0]); v += k * (Q[i][1] - P[i][1]); }); F[(y * gw + x) * 2] = u / n; F[(y * gw + x) * 2 + 1] = v / n; }
+  const bil = (p, s, W, c, x, y) => { const i = floor(x), j = floor(y), f = x - i, g = y - j, k = (j * W + i) * s + c; return (p[k] * (1 - f) + p[k + s] * f) * (1 - g) + (p[k + W * s] * (1 - f) + p[k + W * s + s] * f) * g; }, S = [0, 1, 2].map(() => [0, 0, 0, 0, 0]); let n = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!a.on[i]) continue; const X = x + bil(F, 2, gw, 0, x / G, y / G), Y = y + bil(F, 2, gw, 1, x / G, y / G); if (!(X >= 0 && Y >= 0 && X < w - 1 && Y < h - 1) || bil(b.on, 1, w, 0, X, Y) < .98) continue; n++; S.forEach((t, k) => { const u = a.bands[k][i], v = bil(b.bands[k], 1, w, 0, X, Y); t[0] += u; t[1] += v; t[2] += u * u; t[3] += v * v; t[4] += u * v; }); }
+  if (n < 400) return null; return S.reduce((s, [u, v, uu, vv, uv]) => s + (uv / n - u * v / n / n) / max(uu / n - (u / n) ** 2, vv / n - (v / n) ** 2, 1e-9), 0) / 3;
 }
 /** Everything but the face match: photo and person as { picture, face, hair, points }. */
-export function measure(A, B, inside, R, pxPerMm) { const a = skinDetail(A, R, pxPerMm), b = skinDetail(B, R, pxPerMm); return { ...apart(A.points, B.points, R, pxPerMm), ...hairApart(A, B, inside, R), detail: a && b ? a.reduce((s, v, i) => s + abs(v - b[i]), 0) / 3 : null }; }
+export function measure(A, B, inside, R, pxPerMm) { return { ...apart(A.points, B.points, R, pxPerMm), ...hairApart(A, B, inside, R), detail: skinShared(A, B, R, pxPerMm), turned: turned(A.points, R) }; }
