@@ -26,7 +26,7 @@ The code written for this project is under the MIT License (`LICENSE`). What com
 
 ## 3D models people save
 
-A file from "Save as 3D model" contains the head, body, expressions and skeleton of Google GNM v4 (Apache 2.0) and its tongue (MIT) in changed form. Both notices are written into every file (`asset.copyright` and `asset.extras.licences`) and must stay when the model is passed on. The face shapes carry the names Apple's ARKit uses for them, so that other programs recognise them; nothing else in the file comes from Apple.
+A file from "Save as 3D model" contains the head, body, expressions and skeleton of Google GNM v4 (Apache 2.0) and its tongue (MIT) in changed form. Both notices and the full text of the Apache licence are written into every file (`asset.copyright` and `asset.extras.licences`) and must stay when the model is passed on. The face shapes carry the names Apple's ARKit uses for them, so that other programs recognise them; nothing else in the file comes from Apple.
 
 ## Tongue of the GNM head
 

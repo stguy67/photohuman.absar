@@ -26,8 +26,8 @@ void main(){vec3 dx=dFdx(vP),dy=dFdy(vP),n=normalize(vN);atCam=vec4(vP+${flat ? 
  vec3 T=normalize(dx-n*dot(n,dx)+1e-12),B=cross(n,T);if(dot(B,dy)>0.)B=-B;vec3 q=vec3(dot(o.N,T),dot(o.N,B),max(dot(o.N,n),.05));q=normalize(q);
  o0=vec4(toSRGB(clamp(${look},0.,1.)),1);o1=vec4(q*.5+.5,1);o2=vec4(saturate(o.open),saturate(o.rough),0,1);}`, { SHADE: 1, ...defines }); this.progs.set(key, p); return p;
   }
-  /** jobs: [{mesh: from rebuilt(), surface, look, flat}], all into one set of pictures w by h. Returns {color, normal, orm} as Blobs. rest: called between pieces of work, may throw. */
-  async bake(jobs, w, h, { rest = async () => {}, quality = .92, ormScale = 1 } = {}) {
+  /** jobs: [{mesh: from rebuilt(), surface, look, flat}], all into one set of pictures w by h. Returns {color, normal, orm} as Blobs. rest: called between pieces of work, may throw. paint(context, size): draws on the finished colour picture. */
+  async bake(jobs, w, h, { rest = async () => {}, quality = .92, ormScale = 1, paint } = {}) {
     const e = this.engine, gl = e.gl, F = ['RGBA8', 'RGBA8', 'RGBA8'], rt = target(gl, w, h, F), low = []; let out = null;
     try {
       gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fb); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -39,7 +39,7 @@ void main(){vec3 dx=dFdx(vP),dy=dFdy(vP),n=normalize(vN);atCam=vec4(vP+${flat ? 
       const steps = [rt]; for (let s = rt; s.w > 1 || s.h > 1;) { const d = target(gl, Math.max(1, s.w + 1 >> 1), Math.max(1, s.h + 1 >> 1), F, { filter: 'linear' }); low.push(d); fullscreen(gl, this.down, d, inputs('t', s)); steps.push(s = d); }
       let full = steps.pop(); while (steps.length) { const s = steps.pop(), d = target(gl, s.w, s.h, F, { filter: 'linear' }); low.push(d); fullscreen(gl, this.up, d, { ...inputs('t', s), ...inputs('c', full) }); full = d; } out = full; await rest();
       const read = k => { const b = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0 + k); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); for (let i = 3; i < b.length; i += 4) b[i] = 255; return b; };
-      const pics = {}; for (const [k, n] of ['color', 'normal', 'orm'].entries()) { let b = read(k), W = w, H = h; if (n === 'orm' && ormScale > 1) { [b, W, H] = smaller(b, w, h, ormScale); } pics[n] = await picture(W, H, b, n === 'normal' ? Math.max(quality, .95) : quality); await rest(); } return pics;
+      const pics = {}; for (const [k, n] of ['color', 'normal', 'orm'].entries()) { let b = read(k), W = w, H = h; if (n === 'orm' && ormScale > 1) { [b, W, H] = smaller(b, w, h, ormScale); } pics[n] = await picture(W, H, b, n === 'normal' ? Math.max(quality, .95) : quality, n === 'color' && paint); await rest(); } return pics;
     } finally { gl.disable(gl.SCISSOR_TEST); freeTarget(gl, rt); low.forEach(t => freeTarget(gl, t)); }
   }
   dispose() { const gl = this.engine.gl; for (const p of [...this.progs.values(), this.down, this.up]) gl.deleteProgram(p.p); freeTex(gl, this.dark); }

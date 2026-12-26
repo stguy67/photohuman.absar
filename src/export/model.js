@@ -4,18 +4,23 @@ import { Glb, png } from './glb.js';
 import { Baker } from './bake.js';
 import { Reader, surfaces, compact, rebuilt, arrange, unwrap, attribute } from './surface.js';
 import { shapes, skeleton, pack } from './rig.js';
-import { grow, sheet, follows, SHEET } from './cards.js';
+import { grow, sheet, follows, roots, SHEET } from './cards.js';
 const { min, max, abs, hypot, round, PI } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), LIT = 'o.diffuse*o.albedo+o.specular', GAP = 5;
 const LICENCE = [
-  'Made with Photohuman. The head and body shape, the expressions and the skeleton come from the Google GNM head model v4, (c) Google LLC, Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0, changed. Keep this note when you pass the model on.',
+  'Made with Photohuman. The head and body shape, the expressions and the skeleton come from the Google GNM head model v4, (c) Google LLC, Apache License 2.0, changed. Keep this note and the licence text (asset.extras.licences) when you pass the model on.',
   'Tongue: Copyright (c) 2022 Salvador Medina, MIT License. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
 ];
 
-/** Makes the file. size: side of the largest pictures in pixels. onProgress(0..1). Resolves to a Blob; rejects with an AbortError when signal says so. */
+/** The text of the Apache licence, which has to go along with the model. The app has it once, among its documents. */
+async function apache() { try { const r = await fetch(new URL('../../docs/licenses/GNM.txt', import.meta.url)), t = r.ok ? await r.text() : ''; if (/Apache License/.test(t)) return t.trim(); } catch { } throw new DOMException('licence text', 'NetworkError'); }
+/** Whether the person on screen was made from a photo, or is mixed with somebody who was. */
+export const ofPhoto = engine => { const P = engine.people, id = P?.blended?.id; return !!(P?.current?.local || id && P.list.find(p => p.id === id)?.local); };
+
+/** Makes the file. size: side of the largest pictures in pixels. onProgress(0..1). Resolves to a Blob; rejects with an AbortError when signal says so, with a NetworkError when the licence text cannot be loaded. */
 export async function exportModel(engine, { onProgress = () => {}, signal, size = 2048 } = {}) {
   const gl = engine.gl, H = engine.human, eyes = engine.eyes, tick = () => new Promise(r => setTimeout(r)), stop = () => { if (signal?.aborted) throw new DOMException('Stopped', 'AbortError'); if (gl.isContextLost()) throw new Error('graphics context lost'); };
   let done = 0; const rest = async to => { stop(); if (to != null) onProgress(done = max(done, to)); const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); do await tick(); while (f && gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED && !gl.isContextLost()); gl.deleteSync(f); stop(); };
-  if (engine.photo) throw new Error('busy'); await engine.settled(20000); await rest(.01);
+  const licence = await apache(), calm = p => Promise.race([p, new Promise(r => signal?.addEventListener('abort', r, { once: true }))]); while (engine.photo) { stop(); await new Promise(r => setTimeout(r, 100)); } /* a picture is being taken */ await calm(engine.settled(20000)); await rest(.01);
   const keep = { expr: H.expr.slice(), pose: H.pose.slice(), root: H.root.slice(), fingers: H.fingers.slice() }, reader = new Reader(engine), baker = new Baker(engine), meshes = [], G = new Glb(); engine.photo = true; // nothing is swapped, grown or fitted from here on
   try {
     // ---- the person at rest, looking straight ahead, lids as they usually are ----
@@ -34,17 +39,17 @@ export async function exportModel(engine, { onProgress = () => {}, signal, size 
     };
     const job = (f, look, front) => ({ surface: f.s, mesh: rebuilt(gl, f.s, f.from, f.idx, f.uv), look, flat: front }), bake = async (name, list, w, h, o, opt) => { try { return await pbr(name, list, w, h, o, opt); } finally { list.forEach(j => j.mesh.free()); } };
     // joints and weights by number of the vertex in the body's or a garment's own list
-    const bound = (n, geo, P) => { const J = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { const g = geo(i), e = g < H.nBody ? null : H.extras.find(x => g >= x.off && g < x.off + x.n), a = e || H.a, o = (e ? g - e.off : g) * 4, I = [], w = []; for (let k = 0; k < 4; k++) if (a.skinWgt[o + k]) { I.push(a.skinIdx[o + k]); w.push(a.skinWgt[o + k] / 255); } RIG.weigh(I, w, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); pack(I, w, J, W, i); } return { J, W }; };
+    const bound = (n, geo, P, loose) => { const J = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { const g = geo(i), e = g < H.nBody ? null : H.extras.find(x => g >= x.off && g < x.off + x.n), a = e || H.a, o = (e ? g - e.off : g) * 4, I = [], w = []; for (let k = 0; k < 4; k++) if (a.skinWgt[o + k]) { I.push(a.skinIdx[o + k]); w.push(a.skinWgt[o + k] / 255); } RIG.weigh(I, w, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], loose); pack(I, w, J, W, i); } return { J, W }; };
     const stuck = (n, j) => { const J = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { J[i * 4] = j; W[i * 4] = 255; } return { J, W }; };
 
     // ---- skin ----
     const skin = parts('skin'), partNo = n => H.meta.materials.indexOf(n), geoOf = f => i => H.a.rGeo[f.s.lo + f.from[i]], moving = []; // moving: everything that follows the face; all of it goes into the mesh "Face" (not "Head", which is a joint: some programs rename one of two equal names)
     const ior = { extensions: { KHR_materials_ior: { ior: 1.4 } } }; G.json.extensionsUsed = ['KHR_materials_ior'];
     const headS = skin.find(s => s.vals.uPart === partNo('skinHead')), bodyS = skin.find(s => s.vals.uPart === partNo('skinBody'));
-    const head = flat(headS, size, size); map.head = await bake('Skin head', [job(head, 'o.albedo')], size, size, ior); moving.push({ f: head, material: map.head, ...bound(head.from.length, geoOf(head), head.P) }); await rest(.22);
+    const head = flat(headS, size, size); map.head = await bake('Skin head', [job(head, 'o.albedo')], size, size, ior, { paint: await roots(engine, head, geoOf(head), baker.dark, rest) }); moving.push({ f: head, material: map.head, ...bound(head.from.length, geoOf(head), head.P) }); await rest(.22);
     if (bodyS) { const f = flat(bodyS, size, size), m = await bake('Skin body', [job(f, 'o.albedo')], size, size, ior, { ormScale: 2 }), b = bound(f.from.length, geoOf(f), f.P), mesh = { name: 'Body', prims: [{ ...f, ...b, material: m }] }; meshes.push(mesh); if (H.curlScale && !bones.some(x => /finger|thumb|index/i.test(x.name))) mesh.hands = f; } await rest(.34);
     // ---- mouth: baked half open, as it is dark inside a closed one ----
-    if (mat('mouth')) { const open = base.slice(); for (const [k, v] of [['jaw_drop', .6], ['lip_corner_puller_l', .5], ['lip_corner_puller_r', .5]]) if (k in X) open[X[k]] = v; stand(open); const s = parts('mouth')[0]; stand(base); if (s) { const f = flat(s, size / 2, size / 2); stand(open); const m = await bake('Mouth', [job(f, 'o.albedo*o.open')], size / 2, size / 2, { occlusionTexture: undefined }); stand(base); moving.push({ f, material: m, ...stuck(f.from.length, headJoint) }); } } await rest(.38);
+    if (mat('mouth')) { const open = base.slice(); for (const [k, v] of [['jaw_drop', .6], ['lip_corner_puller_l', .5], ['lip_corner_puller_r', .5]]) if (k in X) open[X[k]] = v; stand(open); const s = parts('mouth')[0]; stand(base); if (s) { const f = flat(s, size / 2, size / 2); stand(open); const m = await bake('Mouth', [job(f, 'o.albedo*o.open')], size / 2, size / 2, { occlusionTexture: undefined }); stand(base); moving.push({ f, material: m, still: true, ...stuck(f.from.length, headJoint) }); } } await rest(.38);
     // ---- eyes: seen from the front, which draws the iris behind the cornea on to its surface ----
     const eyeS = parts('eyes'); for (const s of eyeS) s.vals.uCatch = [0, 0, 1, 0]; /* the bright spot belongs to the light, not to the eye */ if (eyeS.length) {
       const S = size, disc = e => P => { const c = H.eyes[e], uv = new Float32Array(P.length / 3 * 2); for (let i = 0; i < uv.length / 2; i++) { const x = P[i * 3] - c[0], y = P[i * 3 + 1] - c[1], z = P[i * 3 + 2] - c[2], l = hypot(x, y, z), r = .49 * (Math.acos(clamp(z / l, -1, 1)) / (118 * PI / 180)) ** .65, m = hypot(x, y) || 1; uv[i * 2] = .5 + x / m * r; uv[i * 2 + 1] = .5 - y / m * r; } return uv; };
@@ -54,23 +59,23 @@ export async function exportModel(engine, { onProgress = () => {}, signal, size 
     // ---- clothes and shoes ----
     const cloth = parts('cloth'), worn = engine.clothes?.worn || []; for (const [i, s] of cloth.entries()) {
       const g = worn.find(g => g.off === s.vals.uOff), kind = g?.def?.kind, w = kind === 'shoes' ? size / 2 : size, f = flat(s, w, w), name = g?.def?.label || 'Clothes ' + (i + 1), m = await bake(name, [job(f, 'o.specular')], w, w, { doubleSided: true }, { ormScale: 2 });
-      meshes.push({ name, prims: [{ ...f, ...bound(f.from.length, i => s.vals.uOff + g.rGeo[s.lo + f.from[i]], f.P), material: m }] }); await rest(.46 + .2 * (i + 1) / cloth.length);
+      meshes.push({ name, prims: [{ ...f, ...bound(f.from.length, i => s.vals.uOff + g.rGeo[s.lo + f.from[i]], f.P, kind !== 'bottom' && kind !== 'shoes'), material: m }] }); await rest(.46 + .2 * (i + 1) / cloth.length);
     }
     for (const n of ['glasses', 'earrings']) { const p = worn_(engine, n, parts(n), reader, material); if (p.length) meshes.push({ name: n[0].toUpperCase() + n.slice(1), prims: p.map(q => ({ ...q, ...stuck(q.P.length / 3, headJoint) })) }); }
     // ---- hair ----
-    const middle = [0, (H.eyes[0][1] + H.eyes[1][1]) / 2 + .02, H.joints[headJoint * 3 + 2] + .02], hair = []; for (const n of ['scalp', 'beard', 'brows', 'lashes']) { stand(base); const h = grow(engine, n, middle, baker.dark); if (h) hair.push(h); await rest(); }
+    const middle = [0, (H.eyes[0][1] + H.eyes[1][1]) / 2 + .02, H.joints[headJoint * 3 + 2] + .02], hair = []; for (const n of ['scalp', 'sides', 'beard', 'brows', 'lashes']) { stand(base); const h = grow(engine, n, middle, baker.dark); if (h) hair.push(h); await rest(); }
     if (hair.length) {
       const m = material('Hair', { pbrMetallicRoughness: { baseColorTexture: { index: G.texture(await png(SHEET, SHEET, sheet(hair)), 'Hair colour') }, metallicFactor: 0, roughnessFactor: clamp(.5 + .25 * (engine.params.hair?.roughness || 0)) }, alphaMode: 'MASK', alphaCutoff: .35, extensions: { KHR_materials_specular: { specularFactor: .5 } } }); G.json.extensionsUsed.push('KHR_materials_specular'); // programs that do not know this show hair a little greyer
-      for (const h of hair) { const q = { P: h.X, N: h.N, uv: h.U, idx: h.idx, material: m, ...stuck(h.X.length / 3, headJoint) }; if (h.name !== 'scalp') { moving.push({ ...q, hair: h }); continue; } const chest = bone('spine_3'); for (let i = 0; i < q.J.length / 4; i++) { const w = follows(h.X[i * 3 + 1], H); if (w < .999) pack([headJoint, chest], [w, 1 - w], q.J, q.W, i); } meshes.push({ name: 'Hair', prims: [q] }); }
+      const onHead = []; for (const h of hair) { const q = { P: h.X, N: h.N, uv: h.U, idx: h.idx, material: m, ...stuck(h.X.length / 3, headJoint) }; if (h.name !== 'scalp' && h.name !== 'sides') { moving.push({ ...q, hair: h }); continue; } const chest = bone('spine_3'); for (let i = 0; i < q.J.length / 4; i++) { const w = follows(h.X[i * 3 + 1], H); if (w < .999) pack([headJoint, chest], [w, 1 - w], q.J, q.W, i); } onHead.push(q); } if (onHead.length) meshes.push({ name: 'Hair', prims: onHead });
     } await rest(.72);
     // ---- every expression once: how far each vertex moves, and how its normal turns ----
     const list = shapes(H.meta.expressions), prims = moving.map(m => ({ ...(m.f || m), ...m, targets: [] })); for (const [t, sh] of list.entries()) {
-      const e = base.slice(); for (const n in sh.set) e[X[n]] = /^eyes_closed/.test(n) ? 1 : e[X[n]] + sh.set[n]; stand(e); const seen = new Map();
-      for (const p of prims) { let P, N; if (p.hair) P = p.hair.shape(); else { let r = seen.get(p.s); if (!r) seen.set(p.s, r = reader.read(p.s)); P = p.take(r.P, 3, p.from); N = p.take(r.N, 3, p.from); } p.targets.push(moved(p, P, N)); } await rest(.72 + .24 * (t + 1) / list.length);
+      const e = base.slice(); for (const n in sh.set) { e[X[n]] = /^eyes_closed/.test(n) ? 1 : e[X[n]] + sh.set[n]; const wide = X[n.replace('eyes_closed', 'upper_lid_raiser')]; if (wide !== X[n]) e[wide] = 0; /* eyes that are always wide open close all the way too */ } stand(e); const seen = new Map();
+      for (const p of prims) { let P, N; if (p.hair) P = p.hair.shape(); else { let r = seen.get(p.s); if (!r) seen.set(p.s, r = reader.read(p.s)); P = p.take(r.P, 3, p.from); if (!p.still) N = p.take(r.N, 3, p.from); /* teeth and tongue sit in the dark: their turning light is not worth a megabyte */ } p.targets.push(moved(p, P, N, p.hair ? 5e-4 : N ? 2.5e-5 : 1e-4)); } await rest(.72 + .24 * (t + 1) / list.length);
     }
     stand(base); for (const m of meshes) if (m.hands) { m.targets = [['Left', [1, 0]], ['Right', [0, 1]]].map(([side, v]) => { H.fingers.set(v); stand(base); const r = reader.read(m.hands.s), f = m.hands; m.prims[0].targets ||= []; m.prims[0].targets.push(moved(m.prims[0], f.take(r.P, 3, f.from), f.take(r.N, 3, f.from))); return 'handClose' + side; }); H.fingers.fill(0); }
     meshes.unshift({ name: 'Face', prims, targets: list.map(s => s.name) }); stand(base); await rest(.97);
-    write(G, engine, meshes, bones, list); const blob = G.blob(); onProgress(1); return blob;
+    write(G, engine, meshes, bones, list, licence); const blob = G.blob(); onProgress(1); return blob;
   } finally {
     H.expr.set(keep.expr); H.pose.set(keep.pose); H.root = keep.root; H.fingers.set(keep.fingers); engine.photo = false; if (!gl.isContextLost()) { reader.dispose(); baker.dispose(); H.update(); eyes?.update?.(engine, 0); H.update(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); } engine.reset = true; engine.prevVP = null;
   }
@@ -93,13 +98,13 @@ function worn_(engine, name, list, reader, material) {
 /** A mesh kept as {vao, count} with 16-bit triangles, as surfaces() would give it. */
 function whole(gl, m) { gl.bindVertexArray(m.vao); const raw = new Uint16Array(m.count); gl.getBufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, raw); gl.bindVertexArray(null); const idx = Uint32Array.from(raw); let lo = Infinity, hi = 0; for (const i of idx) { lo = min(lo, i); hi = max(hi, i); } return { vao: m.vao, idx, lo, hi: hi + 1, copies: 1 }; }
 
-/** What changed against the rest pose, only the vertices where it can be seen: {at, P, N}. */
-function moved(p, P, N) {
-  const n = P.length / 3, at = []; for (let i = 0; i < n; i++) { const o = i * 3; if (abs(P[o] - p.P[o]) + abs(P[o + 1] - p.P[o + 1]) + abs(P[o + 2] - p.P[o + 2]) > (N ? 2.5e-5 : 1e-4) || N && abs(N[o] - p.N[o]) + abs(N[o + 1] - p.N[o + 1]) + abs(N[o + 2] - p.N[o + 2]) > .012) at.push(i); }
+/** What changed against the rest pose, only the vertices where it can be seen: {at, P, N}. least: metres, added up over the axes. */
+function moved(p, P, N, least = N ? 2.5e-5 : 1e-4) {
+  const n = P.length / 3, at = []; for (let i = 0; i < n; i++) { const o = i * 3; if (abs(P[o] - p.P[o]) + abs(P[o + 1] - p.P[o + 1]) + abs(P[o + 2] - p.P[o + 2]) > least || N && abs(N[o] - p.N[o]) + abs(N[o + 1] - p.N[o + 1]) + abs(N[o + 2] - p.N[o + 2]) > .012) at.push(i); }
   const d = (a, b) => { const o = new Float32Array(at.length * 3); at.forEach((i, k) => { for (let c = 0; c < 3; c++) o[k * 3 + c] = a[i * 3 + c] - b[i * 3 + c]; }); return o; }; return { at: (n > 65535 ? Uint32Array : Uint16Array).from(at), P: d(P, p.P), N: N ? d(N, p.N) : null };
 }
 
-function write(G, engine, meshes, bones, list) {
+function write(G, engine, meshes, bones, list, licence) {
   const J = G.json, H = engine.human, person = engine.people?.current, title = person?.name || 'Person', R3 = v => v.map(x => round(x * 1e6) / 1e6);
   const first = J.nodes.length; bones.forEach((b, i) => { const p = b.parent < 0 ? [0, 0, 0] : bones[b.parent].at; J.nodes.push({ name: b.name, translation: R3(b.at.map((x, k) => x - p[k])), ...(b.own && b.own !== b.name ? { extras: { photohuman: b.own } } : {}) }); }); bones.forEach((b, i) => { if (b.parent >= 0) (J.nodes[first + b.parent].children ||= []).push(first + i); });
   const armature = G.add('nodes', { name: 'Armature', children: bones.flatMap((b, i) => b.parent < 0 ? [first + i] : []) }), bind = new Float32Array(bones.length * 16); bones.forEach((b, i) => { bind[i * 16] = bind[i * 16 + 5] = bind[i * 16 + 10] = bind[i * 16 + 15] = 1; for (let k = 0; k < 3; k++) bind[i * 16 + 12 + k] = -b.at[k]; });
@@ -112,7 +117,7 @@ function write(G, engine, meshes, bones, list) {
     const mesh = G.add('meshes', { name: m.name, primitives: prims, ...(m.targets ? { weights: m.targets.map(() => 0), extras: { targetNames: m.targets } } : {}) }); J.scenes[0].nodes.push(G.add('nodes', { name: m.name, mesh, skin: 0 }));
   }
   Object.assign(J.asset, { copyright: LICENCE[0], extras: {
-    title, units: 'metres, +Y up, the person looks along +Z', licences: LICENCE, ...(person?.local ? { consent: 'Made from a photo. Show or pass on this model only if the person in the photo agrees.' } : {}),
+    title, units: 'metres, +Y up, the person looks along +Z', licences: [LICENCE[0], licence, LICENCE[1]], ...(ofPhoto(engine) ? { consent: 'Made from a photo. Show or pass on this model only if the person in the photo agrees.' } : {}),
     expressions: { about: 'Shapes with ARKit names follow Apple\'s 52 face shapes; the others are finer parts under Photohuman\'s own names. Use a joined shape or its parts, not both. mouthClose works together with jawOpen. The eyeballs turn by the joints LeftEye and RightEye; the eyeLook shapes move only the lids and are full at the angles given.', eyeLookFullAtDegrees: { up: 25, down: 30, side: 34 }, madeOf: Object.fromEntries(list.map(s => [s.name, s.set])) },
     skeleton: 'Rest rotations are zero. Names follow Mixamo and Ready Player Me. Our own joint names are in the extras of each joint.',
   } });

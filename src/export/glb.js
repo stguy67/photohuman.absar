@@ -43,7 +43,7 @@ export async function png(width, height, rgba) {
   const chunk = (name, d) => { const n = new TextEncoder().encode(name), a = new DataView(new ArrayBuffer(4)), b = new DataView(new ArrayBuffer(4)); a.setUint32(0, d.length); b.setUint32(0, crc(n, d)); return [a, n, d, b]; };
   return new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), ...chunk('IHDR', head), ...chunk('IDAT', z), ...chunk('IEND', new Uint8Array(0))], { type: 'image/png' });
 }
-/** Pixels (top row first) as a JPEG or, without quality, a PNG through a canvas. */
-export async function picture(width, height, rgba, quality) {
-  const c = document.createElement('canvas'); c.width = width; c.height = height; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, width * height * 4), width, height), 0, 0); const b = await new Promise(r => c.toBlob(r, quality ? 'image/jpeg' : 'image/png', quality)); c.width = c.height = 1; if (!b) throw new Error('picture'); return b;
+/** Pixels (top row first) as a JPEG or, without quality, a PNG through a canvas. paint(context, width): draws on top of them. */
+export async function picture(width, height, rgba, quality, paint) {
+  const c = document.createElement('canvas'); c.width = width; c.height = height; const g = c.getContext('2d', { willReadFrequently: !!paint }); g.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, width * height * 4), width, height), 0, 0); if (paint) await paint(g, width); const b = await new Promise(r => c.toBlob(r, quality ? 'image/jpeg' : 'image/png', quality)); c.width = c.height = 1; if (!b) throw new Error('picture'); return b;
 }
