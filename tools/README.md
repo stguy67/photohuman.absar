@@ -4,7 +4,7 @@ The app needs none of this: everything these scripts make is already in `assets/
 
 ## What they need
 
-Python 3.12 or newer with `numpy scipy pillow opencv-python`, and for single tools `numba` (clothes), `trimesh embreex` (skin), `onnx ai-edge-litert` (photo models), `torch diffusers transformers` (new faces) and Google's own [`google-gnm`](https://github.com/google/GNM) (`bake_geometry.py`; with its prediction extras also for fitting faces, `people/fit.py`). The `.mjs` tools need Node; `shot.mjs` and `people/thumbs.mjs` also need Playwright, `bake_voice.mjs` also ffmpeg with MP3 support.
+Python 3.12 or newer with `numpy scipy pillow opencv-python`, and for single tools `numba` (clothes), `trimesh embreex` (skin), `onnx ai-edge-litert` (photo models), `torch diffusers transformers` (new faces) and Google's own [`google-gnm`](https://github.com/google/GNM) (`bake_geometry.py`; with its prediction extras also for fitting faces, `people/fit.py`). The `.mjs` tools need Node; `shot.mjs`, `people/thumbs.mjs` and `evaluate/` also need Playwright, `bake_voice.mjs` also ffmpeg with MP3 support.
 
 Downloads go into `models/` in the root of the repository (git ignores it), or into the folder that `HE_MODELS` names. Get only what your tool needs:
 
@@ -17,6 +17,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `models/hdri/` | `<name>.hdr`, 2K | [Poly Haven](https://polyhaven.com), names in `../docs/CREDITS.md` |
 | `models/hdri8k/` | `<name>.hdr`, 8K, for the floors (`bake_floor.py` needs the 2K file as well) | Poly Haven |
 | `models/klein/` | the whole model, only for inventing new faces | [FLUX.2-klein-4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) |
+| `models/face/` | the face matching networks, only for `evaluate/`; `node tools/evaluate/models.mjs` fetches and checks them | links in `../docs/CREDITS.md` |
 | any folder | `model.tflite` and `metadata.json` of the small face network, for `photo/convert_glr.py` and `photo/bake_gnm.py` (paths are arguments) | [google/glr-v4](https://huggingface.co/google/glr-v4/tree/main/v4_0/tflite/glr_head_small) |
 | any folder | the voice model and voices for `bake_voice.mjs`, the dictionaries for `bake_voice.py` (paths are arguments) | links in `../docs/CREDITS.md` |
 
@@ -32,6 +33,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `photo/bake_gnm.py`, `photo/convert_glr.py` | `assets/photo/*`: the parts of GNM and the face networks that run in the browser |
 | `people/*` | `assets/people/*`: the built-in people |
 | `shot.mjs` | a still of the app without a window, for tests |
+| `evaluate/evaluate.mjs`, `evaluate/compare.mjs` | how close people made from photos come to their photos, in percent, and what a change did to it: [`../docs/LIKENESS.md`](../docs/LIKENESS.md) |
 
 Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` and `assets/from2.bin` (carries over people saved with an earlier body).
 
