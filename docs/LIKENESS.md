@@ -53,7 +53,7 @@ node tools/evaluate/evaluate.mjs me.jpg group.jpg#1 folder/      # your photos; 
 node tools/evaluate/compare.mjs --before ../main --after . folder/      # two working copies on the same photos
 ```
 
-The eight portraits in the repository are easy ones: shaved heads, even light, straight view. They average 75 %, everyday photos 63 %, so never compare results from different sets. It needs Node and Playwright, no Python. Results go to `models/evaluate/<name>/` (git ignores it): `report.html` (one file with all pictures, opens offline), `report.json`, and a folder with the pictures of each photo. Useful options: `--controls` and `--again` (below), `--root` (another working copy), `--out`, `--rescore` (measure again without drawing).
+The eight portraits in the repository are easy ones: shaved heads, even light, straight view. They average 75 %, everyday photos 64 %, so never compare results from different sets. It needs Node and Playwright, no Python. Results go to `models/evaluate/<name>/` (git ignores it): `report.html` (one file with all pictures, opens offline), `report.json`, and a folder with the pictures of each photo. Useful options: `--controls` and `--again` (below), `--root` (another working copy), `--out`, `--rescore` (measure again without drawing).
 
 Drawing takes 20 to 60 seconds of one processor per person (hair is most of it), measuring 10 to 20 more. On a busy computer with four processors and without a graphics card that was 25 to 100 seconds per photo, about a minute in the middle. Making a person that is not in the cache comes on top; that is the app's own work, 40 to 180 seconds there. `--controls` adds a drawing for each control.
 
@@ -72,8 +72,8 @@ Tested on 17 people in 15 everyday photos of invented adults (window light, hard
 | | right person is the best match | right person | others | highest other |
 |---|---|---|---|---|
 | SFace, raw | 16 of 16 | 0.40 | 0.11 | 0.46 |
-| AuraFace, raw | 15 of 16 | 0.39 | 0.08 | 0.34 |
-| dlib, raw | 16 of 16 | 0.49 | 0.18 | 0.45 |
+| AuraFace, raw | 15 of 16 | 0.39 | 0.08 | 0.32 |
+| dlib, raw | 16 of 16 | 0.49 | 0.18 | 0.43 |
 | together, in % | 16 of 16 | 65 | −2 | 39 |
 
 **Do wrong people score badly?** They were made and pictured in the same way (`--controls`):
@@ -88,9 +88,9 @@ The lowest score of a right person (50 %) is well above the highest of a strange
 
 **Is the shape only measured with the app's own eyes?** The 729 points come from the network that also guides the fit, which could make our shapes look better than they are. So a second network (MediaPipe Face Landmarker, which has no part in the fit) measures the shape once more. It says the same: 1.5 mm for the right person, 2.3 mm for somebody else. It does not count in the score, because it is less steady on turned heads, and is shown beside each photo.
 
-**How much is chance?** The same photo and the same code give the same picture, byte for byte. But a second copy of the photo, a little smaller, cut at two sides and saved once more as a JPEG, gives a slightly different person: the likeness then moves by 3.7 points (typical size, eight photos, at most 5.4), the face match by 5, shape and features by 10, lines by 11. So for one photo only a difference of more than 7 points means something. Over many photos much smaller changes can be seen.
+**How much is chance?** The same photo and the same code give the same picture, byte for byte; a version whose 17 people were made anew on another occasion got the same number everywhere. For that the tool stops the clock of one step: the app's search for the hair gives up after 24 seconds, so a busy computer would find other hair than a free one. But a second copy of the photo, a little smaller, cut at two sides and saved once more as a JPEG, gives a slightly different person: the likeness then moves by 3.5 points (typical size, 15 photos, at most 6.3), the face match by 6, shape and features by 8, hair outline by 10, lines by 13. So for one photo only a difference of more than 7 points means something. Over many photos much smaller changes can be seen.
 
-**Does it notice real faults?** On the first run it named, without being told: the black skin of one woman (no score), black hair on a man whose white hair the app took for a hat (hair colour −60), snow-white hair on a woman with grey hair (−60), and skin that is too smooth on a 60-year-old man (lines −52).
+**Does it notice real faults and real progress?** On the first run it named, without being told: the black skin of one woman (no score), black hair on a man whose white hair the app took for a hat (hair colour −60), snow-white hair on a woman with grey hair (−60), and skin that is too smooth on a 60-year-old man (lines −52). A later version that mends these things went from 64 to 69 % (95 % interval of the change: 2.0 to 9.4), all three networks agreed, five people got clearly better and none worse.
 
 ## What it cannot do
 
@@ -98,7 +98,7 @@ The lowest score of a right person (50 %) is well above the highest of a strange
 - **No people were asked yet.** The weights follow published research, but nobody has compared our numbers with what people see. Ten people rating the same pairs would settle it.
 - **100 % is borrowed.** It comes from real press photos, because there are no second photos of our invented people. For shape, hair and lines it is what careful measuring can reach.
 - **Skin tone is not judged**, only whether it is broken (black).
-- **Darker skin.** The five people with brown or dark skin score 57 % on average, the others 66 %. Some of that is the app (wrong hair, skin that is too light), but part of it can be the networks, which are known to judge some groups less well. Do not compare groups of people with this number.
+- **Darker skin.** The five people with brown or dark skin score 58 % on average, the others 66 %. Much of that was the app: with a later version that mends hair and folds it was 67 % against 70 %. But part of it can be the networks, which are known to judge some groups less well, and five people cannot settle it. Do not compare groups of people with this number.
 - **Turned heads** score lower on shape (−13 % at 49 degrees), because the points on the far side are guesses.
 - **Lines and pores** is the weakest part: hard shadows and shine count as lines too.
 - **It leans on the app's fit** for pose, camera and light. If the fit is wrong, picture and light are wrong with it, which costs points but does not say why.

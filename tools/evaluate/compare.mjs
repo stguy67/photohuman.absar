@@ -6,7 +6,7 @@
 import path from 'path'; import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'; import { pathToFileURL } from 'url';
 import { NETS, PARTS } from '../../src/photo/likeness.js'; import { evaluate, mean, options, sd } from './evaluate.mjs'; import { bar, grid, html, picture, signed } from './report.mjs';
 /** Typical change of the likeness when everybody is made again from a slightly smaller, cut and recompressed copy of the same photo. Measured as docs/LIKENESS.md says. */
-export const CHANCE = { headline: 3.7 };
+export const CHANCE = { headline: 3.5 };
 const T = [12.71, 4.3, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23, 2.2, 2.18, 2.16, 2.14, 2.13, 2.12, 2.11, 2.1, 2.09, 2.09, 2.08, 2.07, 2.07, 2.06, 2.06, 2.06, 2.05, 2.05, 2.05, 2.04], words = { better: 'better', worse: 'worse', noise: 'no difference shown' };
 /** Paired differences -> { mean, low, high, verdict } (95 % interval, Student's t). */
 export function paired(D) { const n = D.length; if (!n) return null; const m = mean(D), w = n > 1 ? (T[n - 2] ?? 1.96) * sd(D) / Math.sqrt(n) : Infinity; return { photos: n, mean: m, low: m - w, high: m + w, up: D.filter(d => d > 0).length, verdict: m - w > 0 ? 'better' : m + w < 0 ? 'worse' : 'noise' }; }
