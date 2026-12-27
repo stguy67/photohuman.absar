@@ -13,7 +13,7 @@ export function codeHash(root, entry) {
 /** What stands people as in the photo, lights and draws them. Always this copy's own, whatever --root says, or two versions of the app would be judged in different light. */
 const PEN = { 'page.js': HERE, 'stand.js': path.join(HERE, '../../src/photo'), 'light.js': path.join(HERE, '../../src/photo') }, penOf = f => path.join(PEN[f] || HERE, f);
 /** Files of the app that only measure, or show the result. */
-const RULER = new Set(['likeness.js', 'likeness.worker.js', 'stand.js', 'light.js'].map(f => 'src/photo/' + f).concat('src/ui/likeness.js', 'assets/likeness'));
+const RULER = new Set(['likeness.js', 'likeness.worker.js', 'stand.js', 'light.js', 'again.js'].map(f => 'src/photo/' + f).concat('src/ui/likeness.js', 'assets/likeness'));
 /** Everything in a working copy that can change a picture: [path, size, time] per file. */
 function contents(root) { const L = [], walk = d => { for (const f of readdirSync(path.join(root, d)).sort()) { const p = d + '/' + f, s = statSync(path.join(root, p)); if (RULER.has(p)) continue; if (s.isDirectory()) walk(p); else L.push([p, s.size, s.mtimeMs]); } }; walk('src'); walk('assets'); return L; }
 /** Hash over all of it and over this tool's own part in a picture. */

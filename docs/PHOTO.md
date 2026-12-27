@@ -16,7 +16,7 @@ Everything runs in the visitor's browser. The photo is never uploaded or stored:
 | `src/photo/tone.js` | how light the skin really is and which colour the light had |
 | `src/photo/folds.js` | folds, pouches and hollows that the fitted head does not have, as heights read from their shading |
 | `src/photo/segment.js`, `look.js`, `person.js`, `src/people.js` | hair/skin mask, guess of hair style, colours, beard; runs all steps; stores people |
-| `src/photo/likeness.js`, `likeness.worker.js`, `stand.js`, `light.js`, `src/ui/likeness.js`, `assets/likeness/*` | how close the person comes to the photo, in percent; off until a visitor asks for it, see [LIKENESS.md](LIKENESS.md) |
+| `src/photo/likeness.js`, `likeness.worker.js`, `stand.js`, `light.js`, `again.js`, `src/ui/likeness.js`, `assets/likeness/*` | how close the person comes to the photo, in percent; off until a visitor asks for it, see [LIKENESS.md](LIKENESS.md) |
 | `src/photo/worn.js` | how hair is worn: tied (tail, bun or just pulled back) or loose, which way its strands run, bare scalp |
 | `src/photo/worker.js` | `startWorker(url, classic)` for the skin, look and segment workers, see below |
 | `src/photo/mend.js` | photos without color, far too dark or far too bright, see below |

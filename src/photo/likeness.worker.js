@@ -2,11 +2,7 @@
 // In: { base, person: { params, base, joints, eyes, albedo, relief }, photo: { file, which, fit } }; without fit the person is first looked for in the photo. On the way: { at: 0..1, step, got }. Out: { out: { percent, parts, rough, photo } } or { code, text }.
 // What the networks make of the two faces is biometric data. It never leaves this worker and ends with it; only the finished numbers go out.
 import * as L from './likeness.js'; import { VIEW, black, look, stage, warp } from './stand.js'; import { get } from './glr.js';
-const { max, min, sqrt, round } = Math, wrong = (code, text = code) => Object.assign(new Error(text), { code }), say = m => self.postMessage(m), MODULES = ['skin', 'eyes', 'hair', 'clothes', 'glasses', 'earrings'];
-/** Resting heads of one photo, made twice, are the same but for what the skin moved afterwards; those of two photos are not. Metres, root mean square over the face. */
-export const SAME = 1.5e-3;
-/** How far two resting heads of the engine lie apart, without shift. on: which vertices count. */
-export function between(a, b, on) { const m = [0, 0, 0]; let s = 0; for (const v of on) for (let c = 0; c < 3; c++) m[c] += (a[v * 3 + c] - b[v * 3 + c]) / on.length; for (const v of on) for (let c = 0; c < 3; c++) s += (a[v * 3 + c] - b[v * 3 + c] - m[c]) ** 2 / on.length; return sqrt(s); }
+const { max, min, round } = Math, wrong = (code, text = code) => Object.assign(new Error(text), { code }), say = m => self.postMessage(m), MODULES = ['skin', 'eyes', 'hair', 'clothes', 'glasses', 'earrings'];
 
 async function run({ base, person: p, photo: { file, which, fit } }) {
   let step = ''; const at = (name, a, b) => { step = name; return f => say({ at: a + (b - a) * min(1, f), step }); }, V = new URL('../../vendor/onnxruntime/', import.meta.url).href;
@@ -14,7 +10,7 @@ async function run({ base, person: p, photo: { file, which, fit } }) {
   let got = 0; const load = at('load', 0, .15), add = n => { got += n; load(got / 30.96e6); say({ got }); }, [find, sface, dlib, others] = await Promise.all(['yunet.onnx', L.NETS.sface.file, L.NETS.dlib.file, 'strangers.json'].map(f => get(`${base}likeness/${f}`, add))), models = { sface, dlib };
   // ---- the photo, and how the head stands in it ----
   const P = await import('./person.js'), D = await import('./detect.js'), S = await import('./segment.js'), F = await import('./fit.js'), X = await import('../core/math.js'); let photo; try { await file.slice(0, 16).arrayBuffer(); photo = await P.readPhoto(file); } catch (e) { throw wrong('unreadable', String(e)); }
-  if (!fit) { const tell = at('find', .15, .3), all = await P.standing(file, { base, onProgress: tell }), { a } = await F.body(base), on = Array.from(a.headToGeo).filter(v => a.headFade[v] > .999), far = all.map(x => between(x.fit.base, p.base, on)), k = far.indexOf(min(...far)); if (!all.length) throw wrong('no-face'); if (!(far[k] < SAME)) throw wrong('other', far.map(v => (v * 1e3).toFixed(2)).join()); fit = P.essence(all[k].fit); which = all[k].which; }
+  if (!fit) { const tell = at('find', .15, .3), known = await (await import('./again.js')).madeFrom(base, p), all = await P.standing(file, { base, known, onProgress: tell }), x = all.at(-1); if (!x) throw wrong('no-face'); if (!(x.sure >= 1)) throw wrong('other', all.map(x => `${(x.off * 1e3).toFixed(2)} mm, ${x.fine.toFixed(2)}`).join('; ')); fit = P.essence(x.fit); which = x.which; }
   if (photo.width !== fit.size[0] || photo.height !== fit.size[1]) throw wrong('other', 'another size');
   // ---- the person, drawn as they stand in the photo ----
   let tell = at('person', .3, .4); tell(0); const [{ Engine }, { assemble }, { blobTexture }] = await Promise.all([import('../core/renderer.js'), import('../assemble.js'), import('../people.js')]); let e; try { e = new Engine(new OffscreenCanvas(256, 256), { base }); } catch (x) { throw wrong('browser', String(x)); } let away = false; e.canvas.addEventListener('webglcontextlost', () => { away = true; });
