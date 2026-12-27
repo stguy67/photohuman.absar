@@ -57,7 +57,7 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
       group('Preview quality', [choice(S, { name: 'Preview quality', options: ['auto', 'low', 'medium', 'high'].map(v => ({ value: v, label: words(v) })), get: () => quality.mode, set: v => { quality.set(v); app.relayout(); S.save(); }, cols: 4 }), h('p.note', null, 'Auto keeps motion smooth. Photos always render at full quality.')])];
   }
   // what a pasted or saved setting may be; a colour with its own picker is free
-  S.ranges = {}; S.renamed = {}; S.options = { env: new Set(E.env.list.map(x => x.id)), backdrop: new Set(['room', 'plain']) };
+  S.ranges = {}; S.renamed = {}; S.options = { env: new Set(E.env.list.map(x => x.id)), backdrop: new Set(['room', 'plain']), ...tattoo?.limits };
   for (const c of E.controls || []) if (c.renamed) S.renamed[c.key] = c.renamed; // choices an earlier version called something else
   for (const c of E.controls || []) if (c.key && c.type === 'range') S.ranges[c.key] = c; else if (c.key && c.type === 'choice' && c.options?.every(x => typeof x.value !== 'object') && !E.controls.some(x => x.key === c.key && x.type === 'color')) S.options[c.key] = new Set([...c.options.map(x => x.value), S.get(c.key)]);
 
