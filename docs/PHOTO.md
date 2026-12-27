@@ -32,6 +32,7 @@ Fit     = {                                                                   //
   identity: Float32Array(253), expression: Float32Array, rotations: Float32Array(12), translation: Float32Array(3),
   posed: Float32Array(17821*3),    // head vertices as in the photo, camera space, metres (same frame as `verts` + `w2c` in people/<id>_a.npz)
   K: [fx, fy, cx, cy], size: [w, h], lm2d: Float32Array(729*2), errorPx, faceSize, yaw, pitch,
+  mouth,                           // size of the expression round the mouth: .3-.8 at rest, 1-2 smiling with closed lips, 3-5 laughing
   base: Float32Array(nBody*3), joints: Float32Array(48), eyes: [[x,y,z,r],[x,y,z,r]]   // the person at rest (see below) in the engine's frame, exactly what assets/people/*/mesh.bin holds after unpacking
 }
 Masks   = { width, height, hair, face, body, clothes, other }                 // Uint8Array 0..255 each, photo crop resolution, plus `box` = where the crop sits in the photo; `near`: things worn in the close-ups asked for (`views`), per place a list of 256 x 256 maps
