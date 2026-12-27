@@ -12,7 +12,7 @@
 - **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it in one of eight voices, with matching lips.
 - **See how close it is.** Switch on "Show likeness" in the People tab and the app says in percent how close a person comes to the photo.
 - **Change everything.** Face, body, skin, eyes, 20 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
-- **Render photo.** Averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
+- **Render photo.** A frame over the live view shows exactly what will be in the picture. Then it averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
 
 | From a photo | Everyone has their own build |
 |---|---|

@@ -99,7 +99,7 @@ export function createBuildup({ engine: E, store: S, rig, app }) {
   function portrait() {
     if (E.photo || E.hair?.busy) return null; const C = E.canvas, keep = { ...E.camera }, focus = E.focus, asp = C.width / C.height, tan = Math.tan(11.5 * D), t = tan * (asp < 1 ? Math.min(1.45, 1 / asp) : 1), far = Math.max(1, .8 * tan / (t * asp)), tall = rig.tall?.() || 0;
     try {
-      Object.assign(E.camera, { target: [0, rig.eyeY() - .029 + tall * .4, .02], yaw: -14, pitch: 2, dist: (.82 + tall * 2) * far, fov: 23 }); E.acting?.blinker?.wake?.(); E.focus = null; settle(); for (let i = 0; i < 6; i++) E.render(1e-3);
+      Object.assign(E.camera, { target: [0, rig.eyeY() - .029 + tall * .4, .02], yaw: -14, pitch: 2, dist: (.82 + tall * 2) * far, fov: 23 }); E.acting?.blinker?.wake?.(); E.focus = E.part = null; settle(); for (let i = 0; i < 6; i++) E.render(1e-3);
       const g = E.grab(), H = g.height * tan / (t * far), W = H * .8, a = document.createElement('canvas'), c = document.createElement('canvas'); a.width = g.width; a.height = g.height; a.getContext('2d').putImageData(new ImageData(g.data, g.width, g.height), 0, 0); c.width = 288; c.height = 360; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(a, (g.width - W) / 2, (g.height - H) / 2, W, H, 0, 0, 288, 360); a.width = 0; return c;
     } catch (e) { console.info('portrait: ' + e.message); return null; } finally { Object.assign(E.camera, keep); E.focus = focus; settle(); }
   }
