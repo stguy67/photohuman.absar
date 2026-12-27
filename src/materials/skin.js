@@ -187,7 +187,7 @@ function fineTextures(gl, fine, lines, lips) {
 
 export async function create(engine) {
   const gl = engine.gl, H = engine.human, url = engine.base + 'tex/skin_'; engine.addDefaults({ skin: DEF });
-  const [verts, m1, m2, wrk, body, ...F] = await Promise.all([imageTexture(gl, url + 'verts.png', { filter: 'nearest', aniso: 0 }), imageTexture(gl, url + 'masks.png', { aniso: 2 }), imageTexture(gl, url + 'masks2.png', { aniso: 2 }), imageTexture(gl, url + 'wrinkles.png', { aniso: 0 }), imageTexture(gl, url + 'body.png', { aniso: 2 }), ...['fine', 'lines', 'lips'].map(n => imageTexture(gl, url + n + '.webp', { filter: 'nearest', aniso: 0 }))]);
+  const [verts, m1, m2, wrk, body, ...F] = await Promise.all([imageTexture(gl, url + 'verts.png', { filter: 'nearest', aniso: 0 }), imageTexture(gl, url + 'masks.png', { aniso: 2 }), imageTexture(gl, url + 'masks2.png', { aniso: 2 }), imageTexture(gl, url + 'wrinkles.png', { aniso: 0 }), imageTexture(gl, url + 'body.png', { aniso: 2 }), ...['fine.webp', 'lines.png', 'lips.webp'].map(n => imageTexture(gl, url + n, { filter: 'nearest', aniso: 0 }))]);
   const flat = { alb: solid(gl, [196, 150, 126, 255]), rel: solid(gl, [128, 128, 128, 255]) }, none = solid(gl, [0, 0, 0, 0]), T = { tVerts: verts, ...fineTextures(gl, ...F), tM1: m1, tM2: m2, tWrk: wrk, tBody: body, tAlb: flat.alb, tDet: null, tUnder: none };
   const pDetail = new Program(gl, 'skin detail', FULL_VS, FS_DETAIL), pProbe = new Program(gl, 'skin probe', FULL_VS, FS_PROBE), probe = target(gl, 16, 1, ['RGBA32F']); let det = null;
   const look = { mean: [.5, .3, .22], lip: [.4, .18, .16], plain: 0, melanin: .2 };

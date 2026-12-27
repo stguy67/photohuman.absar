@@ -1,7 +1,7 @@
 """Bakes the fine skin of the head: pores, fine lines and uneven colour as tiles of true size, the grooves of the lips, and which of it lies where. Needs numpy, scipy and Pillow; everything is computed, nothing is a photo.
    skin_fine.webp   512, one repeat = 16 mm in both directions: R height of pored skin (nose, cheeks, chin), G height of the net of fine lines (forehead, lids, neck, body), both (h-LO)/(HI-LO) in mm; B unevenness of colour, .5 = none
    skin_lips.webp   1024x512 grey, window LIP of the head UV square: height in mm, (h-LLO)/(LHI-LLO)
-   skin_lines.webp  128x256 RGBA, head UV square. Upper half: millimetres along and across the skin's lines per unit of u and v (a 2x2 matrix, (byte-128)/127*1400). Lower half: R share of pored skin, G strength /2, B size /1.5, A lines of the forehead and round the eyes. Never filter the upper half: a direction may flip from one pixel to the next
+   skin_lines.png   128x256 RGBA (PNG: Safari leaves numbers next to a low alpha alone only there), head UV square. Upper half: millimetres along and across the skin's lines per unit of u and v (a 2x2 matrix, (byte-128)/127*1400). Lower half: R share of pored skin, G strength /2, B size /1.5, A lines of the forehead and round the eyes. Never filter the upper half: a direction may flip from one pixel to the next
    The same numbers stand in src/materials/skin.js. usage: python bake_fine.py [tiles|lips|lines ...] [--look folder]"""
 import os, sys, json, numpy as np
 from scipy.ndimage import gaussian_filter as G, distance_transform_edt as edt
@@ -10,7 +10,7 @@ from PIL import Image
 AS=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','assets'); OUT=AS+'/tex/skin_'; LOOK=sys.argv[sys.argv.index('--look')+1] if '--look' in sys.argv else None
 MM,S,LO,HI=16.,512,-.17,.07; LIP,LLO,LHI=(.434,.566,.437,.512),-.24,.08
 ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1)); byte=lambda a:np.uint8(np.clip(np.round(a*255),0,255))
-def save(name,a): im=Image.fromarray(a); f=OUT+name+'.webp'; im.save(f,lossless=True,method=6,quality=100,exact=True); print(name,a.shape,os.path.getsize(f)//1024,'KB')
+def save(name,a): im=Image.fromarray(a); png=im.mode=='RGBA'; f=OUT+name+('.png' if png else '.webp'); im.save(f,**(dict(optimize=True) if png else dict(lossless=True,method=6,quality=100,exact=True))); print(name,a.shape,os.path.getsize(f)//1024,'KB')
 def look(name,a): LOOK and Image.fromarray(byte(a)).save(f'{LOOK}/{name}.png')
 def lit(h,px): gx=(np.roll(h,-1,1)-np.roll(h,1,1))/(2*px); gy=(np.roll(h,-1,0)-np.roll(h,1,0))/(2*px); return np.clip((-gx*.7-gy*.35+.62)/np.sqrt(1+gx**2+gy**2),0,1)
 
