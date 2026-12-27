@@ -68,8 +68,11 @@ export class CameraRig {
       const K = H.J[0], [p, q, s] = H.joints, hips = (K[0] * p + K[4] * q + K[8] * s + K[12]) * x + (K[2] * p + K[6] * q + K[10] * s + K[14]) * z, u = lerp((a + b) / 2, hips, .5 * ease((g.span - .8) / 1.1)) - f[0] * x - f[2] * z; if (Number.isFinite(u)) { f[0] += x * u; f[2] += z * u; }
     } this.go({ f }, .35);
   }
-  /** Ends every movement: the camera stands where it was going, at the height of whoever is there now. */
-  arrive() { this.vel = [0, 0]; this.update(1); this.update(1); }
+  /** Ends every movement: the camera stands where it was going, at the height of whoever is there now, and is sharp on what the view shows from there. Returns how far away that is. */
+  arrive() {
+    const E = this.e, look = () => { E.reset = true; E._frame(this.size.w, this.size.h, null); return E.focusDist; }; this.vel = [0, 0]; this._ft = Infinity; /* the last picture may have been drawn from somewhere else, so nothing is looked for in it */ this.update(1); this.update(1);
+    look(); this._ft = 0; this.update(1); this.update(1); return look();
+  }
   axes() { const y = this.now.yaw * D, p = this.now.pitch * D; return [[Math.cos(y), 0, -Math.sin(y)], [-Math.sin(y) * Math.sin(p), Math.cos(p), -Math.cos(y) * Math.sin(p)]]; }
   _free() { if (this.view) { this.view = null; this._emit(); } if (this.tween) { this.tween = null; this.goal = copy(this.now); } }
   orbit(dx, dy) { this.tween && (this.tween = null, this.goal = { ...copy(this.now), f: this.goal.f, span: this.goal.span }); this.goal.yaw += dx; this.goal.pitch = clamp(this.goal.pitch + dy, ...PITCH); }

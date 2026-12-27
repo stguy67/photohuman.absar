@@ -33,10 +33,11 @@ export function createPhoto({ engine: E, store: S, rig, app }) {
   btn.addEventListener('click', () => { if (!ctl) show(!open); }); addEventListener('keydown', e => { if (e.key === 'Escape' && open && !e.defaultPrevented && !document.querySelector('dialog[open]')) ctl ? ctl.abort() : leave(); });
   async function shoot() { setTimeout(() => { if (go.disabled) { note.textContent = text.textContent = 'What you chose last is still on its way.'; S.idle().then(info); } }, 600);
     go.disabled = true; try { await S.idle(); } finally { go.disabled = false; } if (ctl || !open) return; // never two people in one picture
+    app.layout.still(); const sharp = rig.arrive(); // Render may come right after a click on somebody taller, on another view or on another shape. What the lens is sharp on is settled here, in the whole view, and stays
     const [w, h_] = dims(), P = E.params, keep = { hairSamples: P.hairSamples, shadowSize: P.shadowSize }; ctl = new AbortController(); pop.classList.add('working'); work.hidden = false; st.textContent = 'Starting…'; const tell = quarters(said); tell(0, 'Rendering'); bar.firstChild.style.transform = 'scaleX(0)'; app.lock(true); halt.focus(); const api = E.acting; api?.pause?.(true);
     let im = null, err = null; try {
       P.hairSamples = 2; P.shadowSize = Math.max(P.shadowSize, 2048); // hundreds of passes smooth hair by themselves, so memory goes to resolution instead
-      rig.arrive(); /* Render may come right after a click on somebody taller, or on another view */ const { w: a } = rig.crop, b = a * h_ / w; rig.frame({ x: 0, y: 0, w: a, h: b }, { w: a, h: b }, rig.now); // the same as before, only without what is around the frame
+      const { w: a } = rig.crop, b = a * h_ / w; rig.frame({ x: 0, y: 0, w: a, h: b }, { w: a, h: b }, rig.now); E.focus = sharp; // the same as before, only without what is around the frame
       let t0 = 0, f0 = 0, owed = 0, each = 30, tp = performance.now(); const px = new Float32Array(4), gl = E.gl;
       // Drawing calls return before the graphics chip is done. Reading one pixel waits for it, so at most a few dozen milliseconds of work queue up and Cancel, the bar and the time left stay honest.
       const settle = () => { const R = E.rt?.hist?.[E.hi]; if (++owed * each < 45 || !R?.fb) return; gl.bindFramebuffer(gl.FRAMEBUFFER, R.fb); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); const n = performance.now(); each = (each + (n - tp) / owed) / 2; tp = n; owed = 0; };
