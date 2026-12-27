@@ -33,9 +33,10 @@ void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv){P=geoPos(aGeo);N=geo
 }`;
 
 const FS = `in vec3 vRest;in vec4 vA,vB,vW; /* vW: how open the direction w is = a + b.w (b in xyz, a in w). vA: cos,sin round the neck rim, distance to it (1 = 20 cm), mouth lining. vB: eye socket, flushed areas, inner lip */
-uniform int uPart;uniform sampler2D tAlb,tDet,tM1,tM2,tMicro,tWrk,tBody,tUnder,tInk;uniform float uInk;
+uniform int uPart;uniform sampler2D tAlb,tDet,tM1,tM2,tMicro,tWrk,tBody,tUnder;
 uniform vec4 uS0,uS1,uS2,uS3; /* tone redness freckles shine | pores relief wrinkles lipTint | stubble blush untextured melanin | warmth fuzz lipGloss - */
 uniform vec3 uLipC,uMean,uLipM;uniform vec4 uStub;uniform float uUnder;
+uniform sampler2D tInk;uniform float uInk;uniform vec4 uInkBox; /* tattoos, src/tattoo.js */
 ${CLAY}${LIPS}
 const vec4 WIN=vec4(.2,.6,.36,.6); /* wrinkle window: u0, du, v0, dv */
 /* melanin works on absorbance, so it stays plausible from very pale to very dark */
@@ -105,13 +106,14 @@ void surface(inout Out o){
  alb=blood(alb,(hb+flush+palm*.14)*mask+uS0.y*.16*skinny);alb*=vec3(1.+.07*uS3.x,1.,1.-.16*uS3.x);
  if(uS0.z>0.){float zone=head?skinny*mix(.30,clamp(.25+vB.y*1.1+oil*.35,0.,1.),reach)*(1.-lid*.6):mix(.30,.45*smoothstep(-.2,.6,Ng.z+.5*Ng.y),smoothstep(.0,.1,rimD)),k=uS0.z*zone;vec2 q=hq*vec2(210.,200.);float fw=length(vec2(length(hx),length(hy)))*205.,f=0.;
   if(bw<1.)f=spots(q,.55*k*(.5+n3),fw)+.7*spots(q*.47+31.,.30*k*(.4+n1),fw*.47);if(bw>0.){vec2 b=vUV*vec2(748.,712.);float w=length(vec2(length(ux),length(uy)))*730.;f=mix(f,spots(b,.55*k*(.5+n3),w)+.7*spots(b*.47+31.,.30*k*(.4+n1),w*.47),bw);}alb=melanin(alb,min(f,1.)*.42);}
+ if(uInk>.5){vec2 t=((head?vUV*.5+vec2(0,.5):vUV)-uInkBox.xy)*uInkBox.zw,e=min(t,1.-t);vec4 k=texture(tInk,t)*step(0.,min(e.x,e.y))*skinny*(1.-nail)*(1.-wetLid)*(1.-pit); /* not on lips, nails, wet lids and nostrils */
+  if(k.a>.002){vec3 veil=pow(min(alb/vec3(.74,.50,.41),1.),vec3(.8));float f=.96-.12*n3*n2;alb=mix(alb,luma(alb)*vec3(.86,1.,1.18),.7*k.a*k.a)*(1.-k.a*f)+k.rgb*k.rgb*veil*f;}} /* tattoos lie under the outer skin, so what lies in it shows on top: its colour, freckles, redness; dark skin lets less of a bright ink through. The little light that comes back from above the ink is cooler than skin. Hair, stubble and their roots come after */
  float shade=0.;if(head&&uS2.x+uStub.w>.005){vec2 z=vec2(0),zp=TUV(vUV);for(int i=0;i<6;i++){float a=float(i)*1.0472+.4;z+=textureLod(tM2,zp+vec2(cos(a),sin(a))*(i%2==0?.022:.011),5.).ba/6.;}shade=smoothstep(.12,.95,z.y+(n1-.5)*.3)*uS2.x+smoothstep(.12,.95,z.x+(n1-.5)*.3)*uStub.w;}if(shade>.005){vec2 q=vUV*vec2(560.,520.);float fw=length(vec2(length(ux),length(uy)))*540.,d=spots(q,.75,fw)*3.;alb=mix(alb,min(uStub.rgb,alb*.55),shade*clamp(.20+.35*n1+.45*d,0.,.9));} /* cut hair just under the surface */
  if(head){if(uS1.w>0.)alb=mix(alb,uLipC*(.55+.45*luma(alb)/max(luma(uLipM),.02))*(1.-.35*uS2.w),lips*uS1.w*.85*(1.-.4*sock));
   alb=mix(alb,blood(uLipM,.22)*mix(.92,.80,uS2.w),smoothstep(.25,1.,inner)*.7*(1.-.4*uS1.w));alb=mix(alb,vec3(.34,.085,.075),sock*.8);
   vec3 flesh=uMean*vec3(.80,.66,.62)+vec3(.075,.040,.036);alb=mix(alb,flesh,max(wetLid*.6,socket*.85));alb=mix(alb,uMean*vec3(.62,.44,.40),pit*.9);}
  else alb=mix(alb,alb*vec3(1.05,.96,.95)+vec3(.03,.018,.016),nail);
  vec4 root=head&&uUnder>0.?texture(tUnder,TUV(vUV))*vec4(1,1,1,uUnder):vec4(0);if(root.a>.004)alb=mix(alb,root.rgb,root.a); /* short hair, its roots and their shadow */
- if(uInk>.5){vec4 k=texture(tInk,head?vUV*.5+vec2(0,.5):vUV);if(k.a>.002)alb=alb*(1.-k.a*.93)+k.rgb*k.rgb*mix(vec3(1),vec3(.62,.50,.42),uS2.w);} /* tattoos lie under the outer skin: a trace of its colour stays, and dark skin tints them */
  alb*=mix(1.,cavity,.45);alb=clamp(alb,.002,.92);
  /* ---- surface response ---- */
  float shine=uS0.w,wet=max(wetLid*.9,max(sock,inner*.3));float rough=head?mix(.50,.35,oil):.50;rough=mix(rough,.44,M1.b);rough=mix(rough,.40,lid*.5);rough=mix(rough,mix(.47,.22,uS3.z),lips);rough=mix(rough,.24,wet*.8);rough=mix(rough,.24,nail);rough=mix(rough,.58,root.a*.8);
@@ -154,7 +156,7 @@ void main(){float a=saturate(uWide*.5+.5-abs(vD))*uLayB.x*mix(.35,1.,saturate(vL
 export async function create(engine) {
   const gl = engine.gl, H = engine.human, url = engine.base + 'tex/skin_'; engine.addDefaults({ skin: DEF });
   const [verts, micro, m1, m2, wrk, body] = await Promise.all([imageTexture(gl, url + 'verts.png', { filter: 'nearest', aniso: 0 }), imageTexture(gl, url + 'micro.png', { wrap: 'repeat', aniso: 4 }), imageTexture(gl, url + 'masks.png', { aniso: 2 }), imageTexture(gl, url + 'masks2.png', { aniso: 2 }), imageTexture(gl, url + 'wrinkles.png', { aniso: 0 }), imageTexture(gl, url + 'body.png', { aniso: 2 })]);
-  const flat = { alb: solid(gl, [196, 150, 126, 255]), rel: solid(gl, [128, 128, 128, 255]) }, none = solid(gl, [0, 0, 0, 0]), T = { tVerts: verts, tMicro: micro, tM1: m1, tM2: m2, tWrk: wrk, tBody: body, tAlb: flat.alb, tDet: null, tUnder: none, tInk: none }, ink = createInk(engine);
+  const flat = { alb: solid(gl, [196, 150, 126, 255]), rel: solid(gl, [128, 128, 128, 255]) }, none = solid(gl, [0, 0, 0, 0]), T = { tVerts: verts, tMicro: micro, tM1: m1, tM2: m2, tWrk: wrk, tBody: body, tAlb: flat.alb, tDet: null, tUnder: none, tInk: none, uInk: 0, uInkBox: [0, 0, 1, 1] }, ink = createInk(engine);
   const pDetail = new Program(gl, 'skin detail', FULL_VS, FS_DETAIL), pProbe = new Program(gl, 'skin probe', FULL_VS, FS_PROBE), probe = target(gl, 16, 1, ['RGBA32F']); let det = null;
   const look = { mean: [.5, .3, .22], lip: [.4, .18, .16], plain: 0, melanin: .2 };
   /** Turns a relief picture into slopes with a mip chain. */
@@ -166,8 +168,8 @@ export async function create(engine) {
   };
   const P = () => engine.params.skin; const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const uniforms = (e, pass) => {
-    if (pass !== 'SHADE') return {}; const s = P(), under = e.hair?.under; T.tUnder = under?.tex || none; T.tInk = ink.tex || none; const lum = clamp(look.base * Math.exp(-1.4 * s.tone * .9), .01, .9); look.melanin = clamp((-Math.log(lum) - .9) / 2.0, 0, 1);
-    return { ...T, uInk: ink.tex ? 1 : 0, ...(engine.eyes?.mouth?.lipUniforms() || {}), uS0: [s.tone, s.redness, s.freckles, s.shine], uS1: [s.pores, s.relief, s.wrinkles, s.lipTint], uS2: [s.stubble, s.blush, look.plain, look.melanin], uS3: [s.warmth, s.fuzz, s.lipGloss, s.softness], uLipC: lin(s.lipColor), uStub: [...lin(s.stubbleColor), s.scalp], uMean: look.mean, uLipM: look.lip, uUnder: under?.tex ? 1 : 0 };
+    if (pass !== 'SHADE') return {}; const s = P(), under = e.hair?.under; T.tUnder = under?.tex || none; const lum = clamp(look.base * Math.exp(-1.4 * s.tone * .9), .01, .9); look.melanin = clamp((-Math.log(lum) - .9) / 2.0, 0, 1);
+    return { ...T, ...(engine.eyes?.mouth?.lipUniforms() || {}), uS0: [s.tone, s.redness, s.freckles, s.shine], uS1: [s.pores, s.relief, s.wrinkles, s.lipTint], uS2: [s.stubble, s.blush, look.plain, look.melanin], uS3: [s.warmth, s.fuzz, s.lipGloss, s.softness], uLipC: lin(s.lipColor), uStub: [...lin(s.stubbleColor), s.scalp], uMean: look.mean, uLipM: look.lip, uUnder: under?.tex ? 1 : 0 };
   };
   // wireframe: one instance per quad edge; the body only when nothing is worn over it
   const edges = m => { const x = H.a['idx_' + m], g = H.a.rGeo, S = new Set(); for (let i = 0; i < x.length; i += 6) for (const [a, b] of [[0, 1], [1, 2], [4, 5], [5, 0]]) { const p = g[x[i + a]], q = g[x[i + b]]; S.add(p < q ? p * 65536 + q : q * 65536 + p); } const o = new Uint16Array(S.size * 2); let k = 0; for (const e of S) { o[k++] = e / 65536; o[k++] = e % 65536; } return o; };
@@ -186,7 +188,7 @@ export async function create(engine) {
   const self = {
     material, look, ink, textures: T, lineGain: 1.4, foldGain: 1.4,
     setPerson(p) { T.tAlb = p?.tex?.albedo || flat.alb; detail(p?.tex?.relief || flat.rel, p?.local); probeSkin(T.tAlb); },
-    update(e) { const s = clamp(P().softness, 0, 3); if (self._s !== s) { self._s = s; e.params.sss = s; } ink.update(); },
+    update(e) { const s = clamp(P().softness, 0, 3); if (self._s !== s) { self._s = s; e.params.sss = s; } ink.update(); T.tInk = ink.tex || none; T.uInk = ink.tex ? 1 : 0; T.uInkBox = ink.box; },
     controls: [
       range('tone', 'Depth', -1, 1, 'Tone', 'Lighter or darker than this person'), range('warmth', 'Warmth', -1, 1, 'Tone'), range('redness', 'Redness', -1, 1, 'Tone'), range('freckles', 'Freckles', 0, 1, 'Tone'), range('blush', 'Blush', 0, 1, 'Tone'),
       range('shine', 'Shine', 0, 2, 'Surface'), range('pores', 'Pores', 0, 2, 'Surface'), range('relief', 'Lines and creases', 0, 2, 'Surface', 'The lines that are always there'), range('wrinkles', 'Expression lines', 0, 2, 'Surface', 'Lines that appear when the face moves'), range('softness', 'Softness', 0, 2, 'Surface', 'How far light spreads under the skin'), range('fuzz', 'Fine fuzz', 0, 2, 'Surface'),
