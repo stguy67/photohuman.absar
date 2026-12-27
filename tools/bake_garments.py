@@ -909,10 +909,17 @@ def even_hem(P,top=.15,far=.27):
         k=smooth(top,top-.05,y[i]); d[i]=k*(c[0]+c[1]*(y[i]-top)-(u*r[low]).sum()/u.sum()); dy[i]=(h(i,.7)-h(i,.05))*np.clip((top-y[i])/(top-h(i,.05)),0,1)
     for _ in range(2): d[low]=[(u:=np.exp(-(gap(i,low)/.09)**2/2-((y[low]-y[i])/.005)**2/2))@d[low]/u.sum() for i in low]      # inner and outer side of the hem go the same way
     q=(r+d)/r; P[m]=np.c_[Q[:,0]*q,y+dy,cz+(Q[:,2]-cz)*q]; return P
+def plain_hem(I,uv,y,free=.24,full=.36):
+    """Takes the dents of the curled hem (even_hem) out of a picture of bake_map too: `free` above the hem there are no folds, from `full` on all of them. uv: places in the picture, 0..1, y: heights of the same vertices."""
+    n=I.shape[1]; low=y<full+.02; u0,u1=(uv[low,0].min()*n-16,uv[low,0].max()*n+16); v=(1-(np.arange(n)+.5)/n); k=np.polyfit(uv[low,1],y[low],1); w=smooth(free,full,np.polyval(k,v))[:,None,None]; x=np.arange(n); m=(x>u0)&(x<u1); I=I.copy()
+    for h in (I[:n],I[n:]): h[:,m]=.5+(h[:,m]-.5)*w
+    return I
 def make_dress(id,o,B,a):
     pt=dress_pattern(o); M,x,xF=sim_cached(a,id,lambda **k:drape(lambda b,c:sim_dress(pt,b,log=id+(' woman' if c else ' man')),B,True,**k),pt,.0050); x,xF=(ruched(pt,M,q,o['folds']) for q in (x,xF)); E=[('front','neck'),('front','armL'),('front','armR'),('front','hem'),('back','hem'),('back','top'),('strap','low'),('strap','up')]; pt.styles={k:3 for k in E}|{'shL':0,'shR':0,'endL':0,'endR':0}
     q=dict(id=id,h=.0125 if o['hem']>.4 else .0165,smooth=2,clear=.0026,fine={'neck':.0062,'armL':.007,'armR':.007,'top':.008,'low':.007,'up':.007,'hem':.0115},thick={JERSEY:.0012},hem_k=1.7,hems={(p,c):.016 if c=='hem' else .007 for p,c in E}); L=lambda x,*k:np.concatenate([loop(pt,M,x,*i) for i in k])
-    op=lambda x:[(L(x,('front','neck')),.022),(L(x,('front','armL'),('front','armR'),('back','top')),.024),(L(x,('strap','low'),('strap','up')),.03),(L(x,('front','hem'),('back','hem')),.05)]; g=both(pt,B,M,x,xF,q,op); bake_map(pt,g,M,x,xF,1536,f'{OUT}/{id}.jpg'); g.update({k:even_hem(even_hem(g[k])) for k in('P','PF') if o['hem']<.4}); save(g,dict(kind='top',hem=lowest(op(x),op(xF)),map=id+'.jpg'),id); return g
+    op=lambda x:[(L(x,('front','neck')),.022),(L(x,('front','armL'),('front','armR'),('back','top')),.024),(L(x,('strap','low'),('strap','up')),.03),(L(x,('front','hem'),('back','hem')),.05)]; g=both(pt,B,M,x,xF,q,op); I=bake_map(pt,g,M,x,xF,1536,f'{OUT}/{id}.jpg')
+    if o['hem']<.4: from PIL import Image; g.update({k:even_hem(even_hem(g[k])) for k in('P','PF')}); Image.fromarray((np.clip(plain_hem(I,g['uv']/g['size'],g['P'][g['rg'],1]),0,1)*255+.5).astype(np.uint8)).save(f'{OUT}/{id}.jpg',quality=92,subsampling=0)
+    save(g,dict(kind='top',hem=lowest(op(x),op(xF)),map=id+'.jpg'),id); return g
 def make_minidress(B,a): return make_dress('minidress',MINI,B,a)
 def make_gown(B,a): return make_dress('gown',GOWN,B,a)
 
