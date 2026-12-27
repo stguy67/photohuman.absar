@@ -156,16 +156,17 @@ void surface(inout Out o){
  float open_=mix(M1.a,1.,vLift*.94),sao=screenAO(gl_FragCoord.xy),ao=min(sao,open_),aoS=min(sao,open_)*mix(1.,cavity,.8);if(head)ao*=1.-.55*sock;
  vec3 chestN=normalize(vec3(0,.55,1)+mat3(uHeadM)[2]),up_=envDiffuse(chestN); /* light on the chest, which comes back up under the chin and jaw */
  vec3 bounce=aoBounce(ao,alb);bounce=mix(bounce,vec3(luma(bounce)),.55*(1.-ao)); /* deep folds stay brown, not orange */float hairA=mix(.35,1.,hairAmbient(P,Ng));
- float thin=M1.b*(1.-.55*uS2.w)*(1.-pit);vec3 scat=vec3(.20,.07,.035)*mix(1.,.6,uS2.w)*(1.-.5*wet)*min(uS3.w,1.5);
+ float thin=M1.b*(1.-.55*uS2.w)*(1.-pit);float soft=mix(1.,.6,uS2.w)*(1.-.5*wet)*min(uS3.w,1.5);vec3 scat=vec3(.11,.085,.075)*soft; /* light bends a little round the edge of shade, red hardly further: the blur over the skin (SSS) lets it spread already */
  vec3 dif=(envDiffuse(normalize(Nr+vW.xyz*.45))*vec3(1,0,0)+envDiffuse(normalize(Nd+vW.xyz*.45))*vec3(0,1,1))*bounce*hairA,spc=vec3(0),fz=vec3(0);dif+=envDiffuse(-Ng)*thin*vec3(.30,.05,.02)*min(ao*1.2,1.)*hairA;
  float rimF=sq(1.-NoVg)*(1.-NoVg)*skinny*(1.-lid)*uS3.y;float sh[4];for(int i=0;i<4;i++)sh[i]=1.;
  for(int i=0;i<lightCount();i++){vec3 L=uLDir[i].xyz,E=uLCol[i].rgb;float ng=dot(Ng,L),nd=dot(Nd,L),nr=dot(Nr,L);float hs_=1.;
   if(ng>-.22||thin>.02)hs_=hairShadow(P,L,nz,.0015);if(ng>-.22){sh[i]=shadow(i,P+Ng*.0010*(1.-saturate(ng)),Ng,nz,.0006)*hs_;}else sh[i]=0.;
-  vec3 w=saturate((vec3(nr,nd,nd)+scat)/((1.+scat)*(1.+scat))),s3=vec3(mix(sh[i],sqrt(sh[i]),min(scat.r*1.6,.4)),sh[i],mix(sh[i],sh[i]*sh[i],.15));dif+=E/PI*w*s3*mix(1.,cavity,.5);
+  vec3 w=vec3(.95,1.,1.)*saturate((vec3(nr,nd,nd)+scat)/((1.+scat)*(1.+scat))),s3=vec3(mix(sh[i],sqrt(sh[i]),.08*soft),sh[i],mix(sh[i],sh[i]*sh[i],.03*soft)); /* only a trace of red at the edge of a shadow */dif+=E/PI*w*s3*mix(1.,cavity,.5);
   if(thin>.02)dif+=E/PI*through(i,P,Ng,nz)*thin*saturate(.25-ng*.9)*1.5*hs_;
   if(uLCol[i].w>.5&&sh[i]>0.){float nl=saturate(dot(Ns,L));if(nl>0.){vec3 H=normalize(L+V);float nh=saturate(dot(Ns,H)),F=F_Schlick(F0,saturate(dot(V,H))),sa=sq(uLDir[i].w*.5);spc+=E*nl*sh[i]*F*level*mix(lobe(nh,NoV,nl,min(1.,sqrt(a1*a1+sa))),lobe(nh,NoV,nl,min(1.,sqrt(a2*a2+sa))),mixB);}}
   fz+=E/PI*sh[i]*saturate(ng*.75+.25);up_+=E/PI*saturate(dot(chestN,L));}
  if(head)dif+=up_*mix(uMean,vec3(luma(uMean)),.85)*vec3(.94,1.,1.08)*.60*(1.-open_)*smoothstep(.15,-.65,Ng.y)*(1.-pit)*(1.-sock)*smoothstep(1.60,1.53,vRest.y);
+ {float neck=smoothstep(1.33,1.39,vRest.y)*smoothstep(1.54,1.46,vRest.y);if(neck>0.)dif+=up_*mix(uMean,vec3(luma(uMean)),.75)*(.22+.58*(1.-hairA))*neck*saturate(.6-.6*Ng.y)*smoothstep(-.7,.2,dot(Ng,mat3(uHeadM)[2]))*(1.-sock);} /* chest and collar light the neck from the front; most of it counts below a beard, which is no lid: light also comes through and round it */
  vec3 R=reflect(-V,Ns);float hz=saturate(1.+1.4*dot(R,Ng));hz*=hz*sq(saturate(vW.w+dot(vW.xyz,R)));vec3 S1=envSpecular(R,rA)*(F0*e1.x+e1.y),S2=envSpecular(R,rB)*(F0*e2.x+e2.y);
  spc+=mix(S1,S2,mixB)*level*specOcc(NoVg,aoS,rA)*specShadow(R,rA,sh)*hz*mix(hairA,1.,.3)*(sock>.01?mix(1.,open_,sock):1.);
  fz+=envDiffuse(normalize(Ng+V*.3+vW.xyz*.6))*ao*hairA;spc+=fz*rimF*.11*mix(vec3(1),alb/max(luma(alb),.02),.45)*mix(.05,1.,sqrt(luma(alb)));
