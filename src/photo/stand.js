@@ -25,9 +25,9 @@ export async function look(im, D, S, opts) {
   return { points: face.points.p, box: Array.from(face.box), yaw: face.yaw, face: full('face'), hair: full('hair'), body: full('body'), clothes: full('clothes'), other: full('other') };
 }
 
-/** e: the engine, X: core/math.js, F: photo/fit.js, all of the same working copy. */
-export function stage(e, X, F) {
-  let model = null, bodyOf = null, serial = 0; const head = () => model ||= F.Head.load(e.base), body = () => bodyOf ||= F.body(e.base), still = o => Object.getPrototypeOf(e).renderPhoto.call(e, { budgetMs: 1e9, ...o });
+/** e: the engine, X: core/math.js, F: photo/fit.js, all of the same working copy. more: options for every renderPhoto(). */
+export function stage(e, X, F, more = {}) {
+  let model = null, bodyOf = null, serial = 0; const head = () => model ||= F.Head.load(e.base), body = () => bodyOf ||= F.body(e.base), still = o => Object.getPrototypeOf(e).renderPhoto.call(e, { budgetMs: 1e9, ...more, ...o });
   /** r: { base0, fit }, the resting head the fit gave and the fit itself. What has to be added to the resting head to get the head of the photo, and where the photo's camera is in the person's own space. */
   async function stance(r) {
     const H = e.human, { fit } = r, G = await head(), B = await body(), g = H.a.headToGeo, n = G.n, nz = G.nz, fade = H.a.headFade, q = new Float64Array(G.dirs.length); G.idKeep.forEach((k, i) => { q[i] = fit.identity[k]; }); { let o = nz; for (const [k0, c] of G.exKeep) for (let i = 0; i < c; i++) q[o++] = fit.expression[k0 + i]; }
