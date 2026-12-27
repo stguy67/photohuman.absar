@@ -13,6 +13,7 @@
 - **Tattoos.** Eight drawings or your own picture, dragged over the bare skin, with size, turn, ink and strength (Look → Skin). Your picture stays on the device.
 - **Change everything.** Face, body, skin, eyes, 20 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
 - **Render photo.** A frame over the live view shows exactly what will be in the picture. Then it averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
+- **Save as 3D model.** Anybody on screen can be saved as one `.glb` file with a skeleton and the 52 ARKit face shapes, for Blender, Godot, three.js and other programs that read glTF 2.0. It is in the "More" menu.
 
 | From a photo | Everyone has their own build |
 |---|---|
