@@ -51,8 +51,8 @@ vec3 blood(vec3 a,float t){return a*exp(-t*vec3(.06,.62,.50));}
 /* Fine skin of the head, in true size wherever the unwrapping stretches: the UV square is cut into hexagons of about 7 mm (Mikkelsen 2022, see docs/CREDITS.md). Each looks up once which way the skin's lines run there, how much of it is pored skin and how strong and large that is, turns and shifts the 16 mm tiles by that, and three neighbours are blended. g: slope on the surface. Returns x how dark (0 = as usual), y slope variance that this mip level hides, z share of pored skin */
 vec3 fineSkin(vec2 uv,vec2 ux,vec2 uy,vec3 gu,vec3 gv,out vec3 g){const float N=60.;vec2 s=vec2(uv.x-uv.y*.57735,uv.y*1.154701)*N,b=floor(s),q=s-b;float r=1.-q.x-q.y;vec2 at[3];vec3 w;
  if(r>0.){at[0]=b;at[1]=b+vec2(0,1);at[2]=b+vec2(1,0);w=vec3(r,q.y,q.x);}else{at[0]=b+1.;at[1]=b+vec2(1,0);at[2]=b+vec2(0,1);w=vec3(-r,1.-q.y,1.-q.x);}
- w=w*w*w;w/=w.x+w.y+w.z;w=max(w-.03,0.);w/=w.x+w.y+w.z;float k=1./mix(1.,sqrt(dot(w,w)),.8);g=vec3(0);vec3 o=vec3(0); /* k: a blend of different patterns is flatter than each of them */
- for(int i=0;i<3;i++){float wi=w[i];if(wi<=0.)continue;vec2 v=at[i],c=vec2(v.x+v.y*.5,v.y*.8660254)/N;ivec2 t=clamp(ivec2(vec2(c.x,1.-c.y)*128.),ivec2(0),ivec2(127));vec4 M=(texelFetch(tFine,ivec3(t,3),0)*255.-128.)*(1400./127.),z=texelFetch(tFine,ivec3(t.x,t.y+128,3),0);
+ w=w*w*w;w/=w.x+w.y+w.z;w=max(w-.09,0.);w/=w.x+w.y+w.z;float k=1./mix(1.,sqrt(dot(w,w)),.8);g=vec3(0);vec3 o=vec3(0); /* k: a blend of different patterns is flatter than each of them */
+ for(int i=0;i<3;i++){float wi=w[i];if(wi<=0.)continue;vec2 v=at[i],c=vec2(v.x+v.y*.5,v.y*.8660254)/N;ivec2 t=clamp(ivec2(vec2(c.x,1.-c.y)*128.),ivec2(0),ivec2(127));vec4 M=(texelFetch(tFine,ivec3(t,3),0)*255.-128.)*(1400./127.),z=texelFetch(tFine,ivec3(t.x,t.y+128,3),0);z.r=smoothstep(.12,.88,z.r);
   float is=1./(24.*z.b),st=z.g*2.;vec3 h=hash33(vec3(v,3.1));vec2 d=uv-c,p=vec2(dot(M.xy,d),dot(M.zw,d))*is+h.xy,x=vec2(dot(M.xy,ux),dot(M.zw,ux))*is,y=vec2(dot(M.xy,uy),dot(M.zw,uy))*is;
   vec4 f=vec4(0);if(z.r>.01){vec4 a=textureGrad(tFine,vec3(p,0),x,y);a.xy=a.xy*2.-1.;f+=z.r*vec4(a.xy,a.z-.044,a.w-dot(a.xy,a.xy));}if(z.r<.99){vec4 a=textureGrad(tFine,vec3(p+h.yz,1),x,y);a.xy=a.xy*2.-1.;f+=(1.-z.r)*vec4(a.xy,a.z-.034,a.w-dot(a.xy,a.xy));}
   g+=wi*k*st*1e-3*(f.x*(M.x*gu+M.y*gv)+f.y*(M.z*gu+M.w*gv));o+=wi*vec3(f.z*st,max(f.w,0.)*st*st,z.r);}return o;}
@@ -100,6 +100,7 @@ void surface(inout Out o){
 #endif
  vec3 gF=vec3(0),fs=vec3(0,.043,0);if(bw<1.&&far_<1.){vec3 a=gu,b=gv;if(!head){a=(r1*hx.x+r2*hy.x)/det;b=(r1*hx.y+r2*hy.y)/det;}fs=mix(fineSkin(hq,hx,hy,a,b,gF),fs,far_);gF*=1.-far_;}
  if(bw>0.){float hand=smoothstep(.18,.21,abs(vRest.x))*(1.-smoothstep(.80,.90,vRest.y)),w3=mix(.35,1.15,hand);vec4 m2=net(vUV*104.,ux*104.,uy*104.),m3=net(vUV*39.+.3,ux*39.,uy*39.);m2+=vec4(m3.xy*w3/lift,m3.z*w3,m3.w*w3*w3); /* wider furrows, strongest on the hands; they need no lift */
+  float q1=dot(gu,gu),q2=dot(gv,gv),q3=dot(gu,gv),e=sqrt((q1-q2)*(q1-q2)+4.*q3*q3),st=smoothstep(.2,.6,(q1+q2-e)/(q1+q2+e+1e-9))*mix(.55,1.,hand);m2*=vec4(st,st,st,st*st); /* where the unwrapping of the body is stretched, as in the armpits, the net would become streaks */
   gF=mix(gF,du*m2.x+dv*m2.y,bw);fs=mix(fs,m2.zwy*vec3(.25,1,0),bw);}
  /* as strong as this person's own relief is rough around here, so a smooth face stays smooth */
  float own=head?mix(1.,clamp(pow(sqrt(textureLod(tDet,TUV(vUV),6.).a)/.0125,.5),.75,1.4),reach):1.,pore=uS1.x*mix(1.,own*mix(1.,.75,M1.b),reach)*skinny*(1.-nail),dent=fs.x*pore*min(own,1.);dent/=1.+2.*max(dent,0.); /* dent: how dark the pores are. Rough skin has deeper ones, not blacker ones */

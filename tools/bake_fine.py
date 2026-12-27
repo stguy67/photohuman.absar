@@ -96,6 +96,7 @@ def lines():
     flat=lambda d:unit(d-(d*n).sum(-1,keepdims=True)*n); e1=flat(across); e2=np.cross(n,e1); c2=s2=0
     for k,d in ways: d=flat(d); a=np.arctan2((d*e2).sum(-1),(d*e1).sum(-1)); c2=c2+k*np.cos(2*a); s2=s2+k*np.sin(2*a)  # a line has no front and back: angles are doubled before they are blended
     a=.5*np.arctan2(G(s2,2.5),G(c2,2.5)); D=np.cos(a)[...,None]*e1+np.sin(a)[...,None]*e2; E=np.cross(n,D); M=np.stack([(D*pu).sum(-1),(D*pv).sum(-1),(E*pu).sum(-1),(E*pv).sum(-1)],-1)
+    k=int((1-.0427)*256)-4; print('along v at the seam round the neck',np.percentile(np.hypot(M[k,:,1],M[k,:,3]),[5,50,95]).round(),'below it',np.percentile(np.hypot(M[k+8,:,1],M[k+8,:,3]),[5,50,95]).round()); M[k+1:]=M[k] # the mesh ends at v = .0427, the skin of the body goes on from there in the same way
     spot=lambda c,r:np.exp(-(((ax-c[0])/r[0])**2+((y-c[1])/r[1])**2)); front=ss(35,60,z); eyes=ss(25,15,re)*ss(brow+4,brow-3,y)*front
     pored=np.clip(1.15*spot((0,nose[1]+3),(16,13))+1.05*spot((23,nose[1]+6),(17,16))+.5*spot((0,brow+22),(30,22))+.8*spot((0,chin[1]+12),(18,12))+.7*spot((0,brow+3),(12,9)),0,1)*(1-.95*eyes)*front
     strong=1+(.35*spot((0,nose[1]),(16,14))+.30*spot((24,nose[1]+4),(17,18)))*front; strong*=1-.4*eyes; size=np.clip(1-.10*spot((0,nose[1]),(14,14))*front-.22*eyes,.5,1.2); long_=np.clip(ss(brow+2,brow+12,y)*front*ss(62,46,ax)+eyes*ss(ex-2,ex+10,ax),0,1)
