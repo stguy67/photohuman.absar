@@ -88,10 +88,11 @@ export class Engine {
   _freeTargets() { this.rtKey = ''; if (!this.rt) return; for (const v of Object.values(this.rt)) for (const t of [v].flat(2)) freeTarget(this.gl, t); this.rt = null; }
   eyeWorld(e) { return M.xform(this.human.J[6 + e], this.human.eyes[e]); }
   camPos(c = this.camera) { const y = c.yaw * M.DEG, p = c.pitch * M.DEG; return [c.target[0] + c.dist * Math.sin(y) * Math.cos(p), c.target[1] + c.dist * Math.sin(p), c.target[2] + c.dist * Math.cos(y) * Math.cos(p)]; }
+  /** Height of the view in radians; portrait windows see more above and below, or little would be left at the sides. */
+  fovOf(fov, asp) { return asp < 1 ? 2 * Math.atan(Math.tan(fov * M.DEG / 2) * Math.min(1.45, 1 / asp)) : fov * M.DEG; }
   _frame(w, h, photo) {                                  // fills the uniform block
     const P = this.params, B = this.block, H = this.human, c = this.camera, asp = w / h; let eye = this.camPos(), tgt = c.target;
-    // keep the horizontal framing usable in portrait windows
-    const fov = asp < 1 ? 2 * Math.atan(Math.tan(c.fov * M.DEG / 2) * Math.min(1.45, 1 / asp)) : c.fov * M.DEG; this.fovy = fov;
+    const fov = this.fovy = this.fovOf(c.fov, asp);
     const L0 = this.eyeWorld(0), L1 = this.eyeWorld(1), dl = M.len(M.sub(L0, eye)), dr = M.len(M.sub(L1, eye)); const fwd = M.norm(M.sub(tgt, eye)); this.focusDist = this.focus ?? this._autofocus(eye, fwd, dl < dr ? L0 : L1, Math.tan(fov / 2), asp, photo);
     const ap = P.aperture / 1000 * LENS; this.apertureR = ap; let view = M.lookAt(eye, tgt), proj = M.perspective(fov, asp, .04, 30); const centre = [eye, view], proj0 = proj.slice();
     const vpnj0 = M.mul(proj, view); let jx, jy;

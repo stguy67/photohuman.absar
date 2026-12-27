@@ -5,6 +5,7 @@ import { Baker } from './bake.js';
 import { Reader, surfaces, compact, rebuilt, arrange, unwrap, attribute } from './surface.js';
 import { shapes, skeleton, pack } from './rig.js';
 import { grow, sheet, follows, roots, SHEET } from './cards.js';
+import { addScene, backdrop } from './blender.js';
 const { min, max, abs, hypot, round, PI } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), LIT = 'o.diffuse*o.albedo+o.specular', GAP = 5;
 const LICENCE = [
   'Made with Photohuman. The head and body shape, the expressions and the skeleton come from the Google GNM head model v4, (c) Google LLC, Apache License 2.0, changed. Keep this note and the licence text (asset.extras.licences) when you pass the model on.',
@@ -16,10 +17,10 @@ async function apache() { try { const r = await fetch(new URL('../../docs/licens
 /** Whether the person on screen was made from a photo. */
 export const ofPhoto = engine => !!engine.people?.current?.local;
 
-/** Makes the file. size: side of the largest pictures in pixels. onProgress(0..1). Resolves to a Blob; rejects with an AbortError when signal says so, with a NetworkError when the licence text cannot be loaded.
+/** Makes the file. size: side of the largest pictures in pixels. scene: {width, height, target, yaw, pitch, dist, fov}, the view to take along with every hair and the light, see blender.js. onProgress(0..1). Resolves to a Blob; rejects with an AbortError when signal says so, with a NetworkError when the licence text cannot be loaded.
  *  Takes turns with photos and small portraits, which use the same person and graphics card. */
-export const exportModel = (engine, options) => engine.alone(() => make(engine, options));
-async function make(engine, { onProgress = () => {}, signal, size = 2048 } = {}) {
+export const exportModel = (engine, options = {}) => engine.alone(async photo => make(engine, options, options.scene && await backdrop(engine, photo, options.scene, options.signal)));
+async function make(engine, { onProgress = () => {}, signal, size = 2048, scene = null } = {}, behind) {
   const gl = engine.gl, H = engine.human, eyes = engine.eyes, tick = () => new Promise(r => setTimeout(r)), stop = () => { if (signal?.aborted) throw new DOMException('Stopped', 'AbortError'); if (gl.isContextLost()) throw new Error('graphics context lost'); };
   let done = 0; const rest = async to => { stop(); if (to != null) onProgress(done = max(done, to)); const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); do await tick(); while (f && gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED && !gl.isContextLost()); gl.deleteSync(f); stop(); };
   const licence = await apache(), calm = p => Promise.race([p, new Promise(r => signal?.addEventListener('abort', r, { once: true }))]); await calm(engine.settled(60000)); await rest(.01);
@@ -31,7 +32,7 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048 } = {})
     if (dress) { dress.still = true; dress.cover(); engine.people?.update(); /* hides the whole body of somebody from a photo whose clothes are missing */ } /* in the file the top follows the skeleton alone: the skin under it goes, as it does here for a top that cannot move */ engine.glasses?.update?.(engine, 0); if (rings) { engine.photo = false; rings.ready(); engine.photo = true; } // glasses and earrings where they sit on a face at rest, not where the last movement has left them
     const mat = n => engine.materials.find(m => m.name === n && m.prog?.SHADE.src), on = m => m && (!m.visible || m.visible(engine)), parts = n => on(mat(n)) ? surfaces(engine, mat(n)) : [];
     const RIG = skeleton(H), { bones } = RIG, bone = n => H.meta.joints.indexOf(n), headJoint = bone('head'), map = {}; // map: which picture each material uses
-    const material = (name, o) => G.add('materials', { name, ...o }), pbr = async (name, jobs, w, h, o = {}, opt = {}) => { const p = await baker.bake(jobs, w, h, { rest, ...opt }), t = { color: G.texture(p.color, name + ' color'), normal: G.texture(p.normal, name + ' normal'), orm: G.texture(p.orm, name + ' roughness') }; return material(name, { pbrMetallicRoughness: { baseColorTexture: { index: t.color }, metallicRoughnessTexture: { index: t.orm }, metallicFactor: 0, roughnessFactor: 1 }, normalTexture: { index: t.normal }, occlusionTexture: { index: t.orm }, ...o }); };
+    const material = (name, kind, o) => G.add('materials', { name, ...o, extras: { photohuman: kind, ...o.extras } }), pbr = async (name, kind, jobs, w, h, o = {}, opt = {}) => { const p = await baker.bake(jobs, w, h, { rest, ...opt }), t = { color: G.texture(p.color, name + ' color'), normal: G.texture(p.normal, name + ' normal'), orm: G.texture(p.orm, name + ' roughness') }; return material(name, kind, { pbrMetallicRoughness: { baseColorTexture: { index: t.color }, metallicRoughnessTexture: { index: t.orm }, metallicFactor: 0, roughnessFactor: 1 }, normalTexture: { index: t.normal }, occlusionTexture: { index: t.orm }, ...o }); };
     /** A surface with a place in the picture for every triangle: its own coordinates where they serve, fresh ones where they overlap. at: [x, y, w, h] of the part of the picture it may use. */
     const flat = (s, w, h, own, at = [0, 0, 1, 1]) => {
       const c = compact(s.idx, s.lo), all = reader.read(s), n = c.from.length, take = (a, k, from) => { const o = new Float32Array(from.length * k); from.forEach((v, i) => { for (let j = 0; j < k; j++) o[i * k + j] = a[v * k + j]; }); return o; }; let from = c.from, idx = c.idx, uv;
@@ -40,35 +41,35 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048 } = {})
       }
       for (let i = 0; i < uv.length; i += 2) { uv[i] = at[0] + clamp(uv[i]) * at[2]; uv[i + 1] = at[1] + clamp(uv[i + 1]) * at[3]; } return { s, from, idx, uv, P: take(all.P, 3, from), N: take(all.N, 3, from), take };
     };
-    const job = (f, look, front) => ({ surface: f.s, mesh: rebuilt(gl, f.s, f.from, f.idx, f.uv), look, flat: front }), bake = async (name, list, w, h, o, opt) => { try { return await pbr(name, list, w, h, o, opt); } finally { list.forEach(j => j.mesh.free()); } };
+    const job = (f, look, front) => ({ surface: f.s, mesh: rebuilt(gl, f.s, f.from, f.idx, f.uv), look, flat: front }), bake = async (name, kind, list, w, h, o, opt) => { try { return await pbr(name, kind, list, w, h, o, opt); } finally { list.forEach(j => j.mesh.free()); } };
     // joints and weights by number of the vertex in the body's or a garment's own list
     const bound = (n, geo, P, loose, soft) => { const J = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { const g = geo(i), e = g < H.nBody ? null : H.extras.find(x => g >= x.off && g < x.off + x.n), a = soft || e || H.a, o = (e ? g - e.off : g) * 4, I = [], w = []; for (let k = 0; k < 4; k++) if (a.skinWgt[o + k]) { I.push(a.skinIdx[o + k]); w.push(a.skinWgt[o + k] / 255); } RIG.weigh(I, w, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], loose); pack(I, w, J, W, i); } return { J, W }; };
     const stuck = (n, j) => { const J = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { J[i * 4] = j; W[i * 4] = 255; } return { J, W }; };
 
     // ---- skin ----
     const skin = parts('skin'), partNo = n => H.meta.materials.indexOf(n), geoOf = f => i => H.a.rGeo[f.s.lo + f.from[i]], moving = []; // moving: everything that follows the face; all of it goes into the mesh "Face" (not "Head", which is a joint: some programs rename one of two equal names)
-    const ior = { extensions: { KHR_materials_ior: { ior: 1.4 } } }; G.json.extensionsUsed = ['KHR_materials_ior'];
+    const ior = { extensions: { KHR_materials_ior: { ior: 1.4 } }, extras: { glow: [.0011, .00046, .00023].map(x => x * engine.params.sss) /* metres that red, green and blue light travel inside: glTF has no word for it, our Blender add-on reads it */ } }; G.json.extensionsUsed = ['KHR_materials_ior'];
     const headS = skin.find(s => s.vals.uPart === partNo('skinHead')), bodyS = skin.find(s => s.vals.uPart === partNo('skinBody'));
-    const head = flat(headS, size, size); map.head = await bake('Skin head', [job(head, 'o.albedo')], size, size, ior, { paint: await roots(engine, head, geoOf(head), baker.dark, rest) }); moving.push({ f: head, material: map.head, ...bound(head.from.length, geoOf(head), head.P) }); await rest(.22);
-    if (bodyS) { const f = flat(bodyS, size, size), m = await bake('Skin body', [job(f, 'o.albedo')], size, size, ior, { ormScale: 2 }), b = bound(f.from.length, geoOf(f), f.P), mesh = { name: 'Body', prims: [{ ...f, ...b, material: m }] }; meshes.push(mesh); if (H.curlScale && !bones.some(x => /finger|thumb|index/i.test(x.name))) mesh.hands = f; } await rest(.34);
+    const head = flat(headS, size, size); map.head = await bake('Skin head', 'skin', [job(head, 'o.albedo')], size, size, ior, { paint: await roots(engine, head, geoOf(head), baker.dark, rest) }); moving.push({ f: head, material: map.head, ...bound(head.from.length, geoOf(head), head.P) }); await rest(.22);
+    if (bodyS) { const f = flat(bodyS, size, size), m = await bake('Skin body', 'skin', [job(f, 'o.albedo')], size, size, ior, { ormScale: 2 }), b = bound(f.from.length, geoOf(f), f.P), mesh = { name: 'Body', prims: [{ ...f, ...b, material: m }] }; meshes.push(mesh); if (H.curlScale && !bones.some(x => /finger|thumb|index/i.test(x.name))) mesh.hands = f; } await rest(.34);
     // ---- mouth: baked half open, as it is dark inside a closed one ----
-    if (mat('mouth')) { const open = base.slice(); for (const [k, v] of [['jaw_drop', .6], ['lip_corner_puller_l', .5], ['lip_corner_puller_r', .5]]) if (k in X) open[X[k]] = v; stand(open); const s = parts('mouth')[0]; stand(base); if (s) { const f = flat(s, size / 2, size / 2); stand(open); const m = await bake('Mouth', [job(f, 'o.albedo*o.open')], size / 2, size / 2, { occlusionTexture: undefined }); stand(base); moving.push({ f, material: m, still: true, ...stuck(f.from.length, headJoint) }); } } await rest(.38);
+    if (mat('mouth')) { const open = base.slice(); for (const [k, v] of [['jaw_drop', .6], ['lip_corner_puller_l', .5], ['lip_corner_puller_r', .5]]) if (k in X) open[X[k]] = v; stand(open); const s = parts('mouth')[0]; stand(base); if (s) { const f = flat(s, size / 2, size / 2); stand(open); const m = await bake('Mouth', 'mouth', [job(f, 'o.albedo*o.open')], size / 2, size / 2, { occlusionTexture: undefined }); stand(base); moving.push({ f, material: m, still: true, ...stuck(f.from.length, headJoint) }); } } await rest(.38);
     // ---- eyes: seen from the front, which draws the iris behind the cornea on to its surface ----
     const eyeS = parts('eyes'); for (const s of eyeS) s.vals.uSoftC = [0, 0, 0]; /* the bright spot belongs to the light, not to the eye */ if (eyeS.length) {
       const S = size, disc = e => P => { const c = H.eyes[e], uv = new Float32Array(P.length / 3 * 2); for (let i = 0; i < uv.length / 2; i++) { const x = P[i * 3] - c[0], y = P[i * 3 + 1] - c[1], z = P[i * 3 + 2] - c[2], l = hypot(x, y, z), r = .49 * (Math.acos(clamp(z / l, -1, 1)) / (118 * PI / 180)) ** .65, m = hypot(x, y) || 1; uv[i * 2] = .5 + x / m * r; uv[i * 2 + 1] = .5 - y / m * r; } return uv; };
-      const kind = eyeS.map(s => { const k = attribute(gl, s, 2); return k && k.some(v => v > .5) ? 'rim' : 'ball'; }), fs = eyeS.map((s, i) => flat(s, S, S, kind[i] === 'ball' ? disc(s.vals.uPart) : null, [s.vals.uPart ? .5 : 0, kind[i] === 'ball' ? 0 : .5, .5, .5])), m = await bake('Eyes', fs.map(f => job(f, LIT, true)), S, S, {}, { ormScale: 2 });
+      const kind = eyeS.map(s => { const k = attribute(gl, s, 2); return k && k.some(v => v > .5) ? 'rim' : 'ball'; }), fs = eyeS.map((s, i) => flat(s, S, S, kind[i] === 'ball' ? disc(s.vals.uPart) : null, [s.vals.uPart ? .5 : 0, kind[i] === 'ball' ? 0 : .5, .5, .5])), m = await bake('Eyes', 'eye', fs.map(f => job(f, LIT, true)), S, S, {}, { ormScale: 2 });
       const balls = fs.filter((f, i) => kind[i] === 'ball'); meshes.push({ name: 'Eyes', prims: balls.map(f => ({ ...f, ...stuck(f.from.length, bone(f.s.vals.uPart ? 'right_eye' : 'left_eye')), material: m })) }); fs.forEach((f, i) => { if (kind[i] === 'rim') moving.push({ f, material: m, ...stuck(f.from.length, headJoint) }); });
     } await rest(.46);
     // ---- clothes and shoes ----
     const cloth = parts('cloth'), worn = engine.clothes?.worn || []; for (const [i, s] of cloth.entries()) {
-      const g = worn.find(g => g.off === s.vals.uOff), kind = g?.def?.kind, w = kind === 'shoes' ? size / 2 : size, f = flat(s, w, w), name = g?.def?.label || 'Clothes ' + (i + 1), m = await bake(name, [job(f, 'o.specular')], w, w, { doubleSided: true }, { ormScale: 2 });
-      meshes.push({ name, prims: [{ ...f, ...bound(f.from.length, i => s.vals.uOff + g.rGeo[s.lo + f.from[i]], f.P, kind !== 'bottom' && kind !== 'shoes', await evened(engine, g)), material: m }] }); await rest(.46 + .2 * (i + 1) / cloth.length);
+      const g = worn.find(g => g.off === s.vals.uOff), kind = g?.def?.kind, w = kind === 'shoes' ? size / 2 : size, f = flat(s, w, w), name = g?.def?.label || 'Clothes ' + (i + 1), m = await bake(name, 'cloth', [job(f, 'o.specular')], w, w, { doubleSided: true }, { ormScale: 2 });
+      meshes.push({ name, prims: [{ ...f, ...bound(f.from.length, i => s.vals.uOff + g.rGeo[s.lo + f.from[i]], f.P, !/^(bottom|under|shoes)$/.test(kind), await evened(engine, g)), material: m }] }); await rest(.46 + .2 * (i + 1) / cloth.length);
     }
     for (const n of ['glasses', 'earrings']) { const p = worn_(engine, n, parts(n), reader, material); if (p.length) meshes.push({ name: n[0].toUpperCase() + n.slice(1), prims: p.map(q => ({ ...q, ...stuck(q.P.length / 3, headJoint) })) }); }
     // ---- hair ----
     const middle = [0, (H.eyes[0][1] + H.eyes[1][1]) / 2 + .02, H.joints[headJoint * 3 + 2] + .02], hair = []; for (const n of ['scalp', 'sides', 'edge', 'beard', 'brows', 'lashes']) { stand(base); const h = grow(engine, n, middle, baker.dark); if (h) hair.push(h); await rest(); }
     if (hair.length) {
-      const m = material('Hair', { pbrMetallicRoughness: { baseColorTexture: { index: G.texture(await png(SHEET, SHEET, sheet(hair)), 'Hair color') }, metallicFactor: 0, roughnessFactor: clamp(.5 + .25 * (engine.params.hair?.roughness || 0)) }, alphaMode: 'MASK', alphaCutoff: .35, extensions: { KHR_materials_specular: { specularFactor: .5 } } }); G.json.extensionsUsed.push('KHR_materials_specular'); // programs that do not know this show hair a little greyer
+      const m = material('Hair', 'hair', { pbrMetallicRoughness: { baseColorTexture: { index: G.texture(await png(SHEET, SHEET, sheet(hair)), 'Hair color') }, metallicFactor: 0, roughnessFactor: clamp(.5 + .25 * (engine.params.hair?.roughness || 0)) }, alphaMode: 'MASK', alphaCutoff: .35, extensions: { KHR_materials_specular: { specularFactor: .5 } } }); G.json.extensionsUsed.push('KHR_materials_specular'); // programs that do not know this show hair a little greyer
       const onHead = []; for (const h of hair) { const q = { P: h.X, N: h.N, uv: h.U, idx: h.idx, material: m, ...stuck(h.X.length / 3, headJoint) }; if (!['scalp', 'sides', 'edge'].includes(h.name)) { moving.push({ ...q, hair: h }); continue; } const chest = bone('spine_3'); for (let i = 0; i < q.J.length / 4; i++) { const w = follows(h.X[i * 3 + 1], H); if (w < .999) pack([headJoint, chest], [w, 1 - w], q.J, q.W, i); } onHead.push(q); } if (onHead.length) meshes.push({ name: 'Hair', prims: onHead });
     } await rest(.72);
     // ---- every expression once: how far each vertex moves, and how its normal turns ----
@@ -78,7 +79,7 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048 } = {})
     }
     stand(base); for (const m of meshes) if (m.hands) { m.targets = [['Left', [1, 0]], ['Right', [0, 1]]].map(([side, v]) => { H.fingers.set(v); stand(base); const r = reader.read(m.hands.s), f = m.hands; m.prims[0].targets ||= []; m.prims[0].targets.push(moved(m.prims[0], f.take(r.P, 3, f.from), f.take(r.N, 3, f.from))); return 'handClose' + side; }); H.fingers.fill(0); }
     meshes.unshift({ name: 'Face', prims, targets: list.map(s => s.name) }); stand(base); await rest(.97);
-    write(G, engine, meshes, bones, list, licence); const blob = G.blob(); onProgress(1); return blob;
+    const low = write(G, engine, meshes, bones, list, licence); if (scene) await addScene(engine, G, low, scene, behind, rest); const blob = G.blob(); onProgress(1); return blob;
   } finally {
     H.expr.set(keep.expr); H.pose.set(keep.pose); H.root = keep.root; H.fingers.set(keep.fingers); engine.photo = false; if (dress) { dress.still = false; dress.cover(); } if (rings) rings.jolt = true; if (!gl.isContextLost()) { reader.dispose(); baker.dispose(); H.update(); eyes?.update?.(engine, 0); H.update(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); } engine.reset = true; engine.prevVP = null;
   }
@@ -100,7 +101,7 @@ function worn_(engine, name, list, reader, material) {
     const r = reader.read(s), T = attribute(gl, s, 2); if (!T) continue; const n = s.hi - s.lo, by = {}; for (let c = 0; c < s.copies; c++) for (let i = 0; i < s.idx.length; i += 3) { const k = round(T[(s.idx[i] - s.lo) * 4 + 3]) % 16, d = M[k]; if (!d) continue; const L = by[d[0]] ||= []; for (let q = 0; q < 3; q++) L.push(s.idx[i + q] - s.lo + c * n); made[d[0]] ??= d[1]; }
     for (const k in by) { const c = compact(by[k]), o = out.get(k) || []; o.push({ idx: c.idx, P: Float32Array.from({ length: c.from.length * 3 }, (_, i) => r.P[c.from[i / 3 | 0] * 3 + i % 3]), N: Float32Array.from({ length: c.from.length * 3 }, (_, i) => r.N[c.from[i / 3 | 0] * 3 + i % 3]) }); out.set(k, o); }
   }
-  return [...out].flatMap(([k, L]) => { const m = material(k, made[k]); return L.map(q => ({ ...q, material: m })); });
+  return [...out].flatMap(([k, L]) => { const m = material(k, k === 'Lenses' ? 'lens' : k === 'Stone' ? 'stone' : made[k].alphaMode ? 'clear' : 'solid', made[k]); return L.map(q => ({ ...q, material: m })); });
 }
 /** A mesh kept as {vao, count} with 16-bit triangles, as surfaces() would give it. */
 function whole(gl, m) { gl.bindVertexArray(m.vao); const raw = new Uint16Array(m.count); gl.getBufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, raw); gl.bindVertexArray(null); const idx = Uint32Array.from(raw); let lo = Infinity, hi = 0; for (const i of idx) { lo = min(lo, i); hi = max(hi, i); } return { vao: m.vao, idx, lo, hi: hi + 1, copies: 1 }; }
@@ -129,6 +130,6 @@ function write(G, engine, meshes, bones, list, licence) {
     title, units: 'metres, +Y up, the person looks along +Z and stands on y = 0', licences: [LICENCE[0], licence, LICENCE[1]], ...(ofPhoto(engine) ? { consent: 'Made from a photo. Show or pass on this model only if the person in the photo agrees.' } : {}),
     expressions: { about: 'Shapes with ARKit names follow Apple\'s 52 face shapes; the others are finer parts under Photohuman\'s own names. Use a joined shape or its parts, not both. mouthClose works together with jawOpen. The eyeballs turn by the joints LeftEye and RightEye; the eyeLook shapes move only the lids and are full at the angles given.', eyeLookFullAtDegrees: { up: 25, down: 30, side: 34 }, madeOf: Object.fromEntries(list.map(s => [s.name, s.set])) },
     skeleton: 'Rest rotations are zero. Names follow Mixamo and Ready Player Me. Our own joint names are in the extras of each joint.',
-  } });
+  } }); return low;
 }
 function unit(N) { for (let i = 0; i < N.length; i += 3) { const l = hypot(N[i], N[i + 1], N[i + 2]); if (l > 1e-6) { N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; } else { N[i] = 0; N[i + 1] = 1; N[i + 2] = 0; } } return N; }

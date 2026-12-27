@@ -1,15 +1,19 @@
 # Photohuman in Blender
 
-1. In Photohuman, open the “…” menu and choose **Export to Blender**. It saves `photohuman-<name>.glb`.
+1. In Photohuman, open the "More" menu and choose **Save as 3D model**. Turn on **Every hair, light and camera** if you want the picture as it is in the app. The dialog also links to the add-on.
 2. In Blender 4.5 or newer: Edit > Preferences > Add-ons > Install from Disk, choose `photohuman_import.py` and switch it on.
 3. File > Import > **Photohuman (.glb)**, then press F12.
 
 Or from a terminal: `blender -P tools/blender/photohuman_import.py -- person.glb --save person.blend --render picture.png --samples 128`
 
-Blender's ordinary glTF import opens the file too, but without hair, light and backdrop.
+Blender's ordinary glTF import opens the file too: with the same shape, skeleton and face shapes, but plainer skin and eyes.
 
-**The same as in the app:** shape, pose, expression keys, camera, backdrop, film curve. **Close, but not equal:** light on skin, eyes, cloth and hair, because Cycles follows light and the app estimates it. Lamps from behind shine more strongly on dark hair, and red hair looks a little darker. **Not included:** the fine down on the skin, single yarns of the cloth below about 0.3 mm, movement and moving cloth.
+| | Every file | Saved with "Every hair, light and camera" |
+|---|---|---|
+| Skin, eyes, mouth, cloth, glasses | light travels inside the skin, eyes are wet, lenses are clear | the same |
+| Hair on the head | strips | every hair as a curve; the strips are there too, hidden |
+| Scene | the person is added to the open one | a new one with the light of the place, lamps, camera and film curve of the app |
 
-If the app says “Not in the file: …” after an export, that kind of object has a shader of its own that the exporter does not know; add it in `src/export/blender.js`.
+**Good to know.** The person stands at rest and looks ahead; pose and expression are yours to set, with the bones and the shape keys. Hair curves follow the head as one piece, so long hair does not bend at the shoulders. Brows, lashes and beards stay strips, because they follow the face. Cycles follows light and the app estimates it, so the two pictures are close, not equal: lamps from behind shine more strongly on dark hair. The room is a finished picture for this camera; if you move the camera, take it out of the nodes of the world, and the panorama that lights the person is behind them. Long hair takes much longer to render than short hair; fewer samples help. If Blender is set up to use the graphics card, the new scene uses it.
 
-The backdrop is a finished picture for the exported camera. For another view, show the object `Room` (hidden at first) and disconnect the backdrop in the world's nodes. Long hair takes much longer to render than short hair; fewer samples help.
+Written by NandaIda ([pull request 24](https://github.com/super3/photohuman/pull/24)) and adapted since. MIT License.
