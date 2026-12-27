@@ -42,7 +42,7 @@ export class CameraRig {
     const dist = Math.max(fpx / ppm, this._clear(s.f, dir)), eye = [0, 1, 2].map(i => s.f[i] + dir[i] * dist); this.ppm = fpx / dist; this.eye = eye; this.dist = dist; this.reach = dist / s.span;
     const dx = V.x + V.w / 2 - size.w / 2, dy = V.y + V.h / 2 - size.h / 2, a = Math.atan(dx / fpx), b = Math.atan(-dy / fpx * Math.cos(a)), y2 = y + a / Math.max(.3, Math.cos(p)), p2 = p + b, d2 = [Math.sin(y2) * Math.cos(p2), Math.sin(p2), Math.cos(y2) * Math.cos(p2)];
     const asp = size.w / size.h, t = size.h / (2 * fpx) / (asp < 1 ? Math.min(1.45, 1 / asp) : 1), C = this.e.camera; C.target = [0, 1, 2].map(i => eye[i] - d2[i] * dist); C.yaw = y2 / D; C.pitch = p2 / D; C.dist = dist; C.fov = 2 * Math.atan(t) / D;
-    const depth = q => -[0, 1, 2].reduce((n, i) => n + (q[i] - eye[i]) * d2[i], 0); this.view3 = { eye, d2, fpx, V, dx, dy, depth };
+    const depth = q => -[0, 1, 2].reduce((n, i) => n + (q[i] - eye[i]) * d2[i], 0), k = C0?.k, u = C0 && lerp(size.h, C0.h, k); this.e.part = rect || !C0 ? null : [lerp(.5, (C0.x + C0.w / 2) / size.w, k), lerp(.5, 1 - (C0.y + C0.h / 2) / size.h, k), size.w / u, size.h / u]; this.view3 = { eye, d2, fpx, V, dx, dy, depth };
     this.e.focus = this.sharp ? Math.max(.1, depth(this.sharp)) : this.near != null ? Math.max(.1, dist + this.near) : null;
   }
   /** The lens is sharp on the eyes while they can be seen; otherwise on whatever is in the middle of the view, so shoes, hands and the back of the head are clear too. */
