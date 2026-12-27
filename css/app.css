@@ -169,6 +169,7 @@ button.drawn svg{width:100%;max-width:74px;height:auto;display:block;opacity:.85
 button.drawn[aria-pressed=true] svg{opacity:1}
 button.drawn.small{padding:6px 2px;line-height:1.2}button.drawn.small:has(svg){align-content:start}
 button.drawn.small svg{max-width:46px}
+button.drawn.small img.ink{width:46px;height:46px;object-fit:contain;background:#d9c3b3;border-radius:5px}.ownink{margin:var(--gap) 0}
 
 /* pictures you pick */
 button.thumb{padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:start;border-radius:10px;font-weight:400}
