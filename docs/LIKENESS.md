@@ -159,6 +159,8 @@ The tool compares a photo with the person made from it and with nothing else. It
 
 Then the worker is ended, which gives back all of its memory. The picture on screen, the pose, the settings and the movement of the person are not touched. Switching off, choosing somebody else, adding a photo or Render photo stops it at once.
 
+**What it costs.** While it runs, the browser takes about 1 GB more memory (measured without a graphics chip, where the pictures count too); afterwards it is back where it was. On a busy computer without a graphics chip it took from 75 seconds to several minutes, and the picture on the page went on moving, but waited up to a dozen frames at one point. On a real graphics chip and on phones none of this has been measured yet.
+
 **What is kept.** With the person: the percentage and its parts, for the last four looks they were measured with, and a short sign of the settings of that look, which says nothing about the photo. In memory, while the page is open: which file the person was made from, and how the head stands in it. The photo is read again from the file and dropped. What the networks make of the faces never leaves the worker.
 
 **When a number is old.** The percentage belongs to the look it was measured with: face sliders, skin, eyes, hair, brows, beard, lashes, glasses and earrings. After a change it turns grey, is labelled "before your changes", and a button measures again; Undo or Reset make it valid once more. Body and clothes are not judged, so they may change.
