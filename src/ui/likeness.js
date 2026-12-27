@@ -5,13 +5,13 @@ import { startWorker } from '../photo/worker.js';
 const EDITION = 1, KEEP = 4, TICK = 250, QUIET = 960; // KEEP: numbers kept with a person, for as many looks; QUIET: looks at the worker (every TICK ms) without a sign of life after which it is given up
 const PARTS = { match: 'Face match', shape: 'Face shape', features: 'Eyes, brows, nose, mouth', hair: 'Hair outline', haircolour: 'Hair color', detail: 'Lines and folds' };
 const STEP = { load: 'Loading the face comparison', find: 'Finding the face in the photo', person: 'Getting the person ready', photo: 'Reading the photo', draw: 'Drawing the person as in the photo', compare: 'Comparing the two' };
-const MEANS = '100% is as close as a second photo taken at the same moment, 0% as far off as somebody else; it judges only the side the photo shows, not the skin tone.';
+const MEANS = '100% would be a second photo taken at the same moment, 0% an average stranger; most people reach 45 to 80%, and only the side the photo shows is judged, not the skin tone.';
 const AGAIN = 'Add the photo again to measure.';
 /** What to say when there is no number, and whether the same photo is worth another try. */
 const SAY = {
   network: ['The face comparison could not be loaded. Check the connection and try again.', 1], memory: ['This device does not have enough memory left for this. Close other tabs and apps, then try again.', 1], browser: ['This browser cannot draw a second picture in the background, which measuring needs. A newer one can.'],
   'no-face': ['No face was found when the two were compared, so there is no number.', 1], black: ['The skin came out black, which is our mistake, so there is no number.'], light: ['The photo shows too little bare skin to work out its light, so there is no number.'], pose: ['The person could not be laid over the photo closely enough, so there is no number.'],
-  unreadable: ['The photo cannot be read any more. ' + AGAIN], other: ['This is not the photo this person was made from. ' + AGAIN], failed: ['Something unexpected went wrong, so there is no number.', 1],
+  unreadable: ['The photo cannot be read any more. ' + AGAIN], other: ['This does not seem to be the photo this person was made from. Add the original file to measure.'], failed: ['Something unexpected went wrong, so there is no number.', 1],
 };
 const sorted = o => o && typeof o === 'object' && !Array.isArray(o) ? Object.keys(o).sort().map(k => [k, sorted(o[k])]) : o;
 /** A short sign for a text: the same text, the same sign. */
@@ -49,8 +49,8 @@ export function createLikeness({ engine: E, store: S, app, el }) {
   // ---- what is shown ----
   let quarter = () => {}; const btn = (label, f) => h('div.btns', null, h('button', { onclick: f }, label)), note = t => h('p.note', null, t), pick = () => input.click();
   function result(x, old) {
-    const row = ([k, name]) => { const v = x.parts[k]; return [h('dt', null, name), h('dd', null, h('div.bar', { 'aria-hidden': 'true' }, h('i', { style: { transform: `scaleX(${clamp((v || 0) / 100)})` } })), v == null ? h('span', { title: 'Could not be measured' }, '\u2013') : h('span', null, pc(v)))]; };
-    return h('div.score' + (old ? '.old' : ''), null, h('p', null, h('strong', null, pc(x.percent)), ' ', h('span', null, old ? 'likeness, before your changes' : 'likeness to the photo')), note(MEANS), h('dl', null, Object.entries(PARTS).map(row)));
+    const row = ([k, name]) => { const v = x.parts[k]; return [h('dt', null, name), h('dd', null, v == null ? h('span.none', null, 'Not measured') : [h('div.bar', { 'aria-hidden': 'true' }, h('i', { style: { transform: `scaleX(${clamp(v / 100)})` } })), h('span', null, pc(v))])]; };
+    return h('div.score' + (old ? '.old' : ''), null, h('p', null, h('strong', null, pc(x.percent)), ' ', h('span', null, old ? 'likeness, from before a change' : 'likeness to the photo')), note(MEANS), h('dl', null, Object.entries(PARTS).map(row)));
   }
   function view(e, now, bad) {
     if (!e) return [note(P.list.some(x => x.local) ? 'Pick somebody made from a photo to see it. The others have none.' : 'Add a photo to see it. The people below have none.')];
