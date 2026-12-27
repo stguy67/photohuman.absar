@@ -11,7 +11,7 @@
 - **More people behind one button.** Random brings in one of fourteen more invented people, each with their own face, skin, build, hair and clothes.
 - **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it in one of eight voices, with matching lips.
 - **See how close it is.** Switch on "Show likeness" in the People tab and the app says in percent how close a person comes to the photo.
-- **Change everything.** Face, body, skin, eyes, 17 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
+- **Change everything.** Face, body, skin, eyes, 20 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
 - **Render photo.** Averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
 
 | From a photo | Everyone has their own build |
@@ -48,7 +48,7 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 
 ## People from photos
 
-**People → Add a photo** makes a person from a picture of a face. Use a photo of yourself, or of an adult who said yes. People made this way are kept in the browser's own storage on that device until you delete them. The app asks the browser not to clear them, but some do so anyway when the disk is full or, like Safari, when a site has not been opened for a while. The app never guesses whether somebody is a man or a woman: it asks which body belongs to the photo. The likeness is good but not exact: dark skin can come out too light, the jaw and neck of older people a little too young and tied-back hair as a short cut. Everyone gets the same well-kept teeth, and small earrings are sometimes misread. [`docs/PHOTO.md`](docs/PHOTO.md) describes the steps.
+**People → Add a photo** makes a person from a picture of a face. Use a photo of yourself, or of an adult who said yes. People made this way are kept in the browser's own storage on that device until you delete them. The app asks the browser not to clear them, but some do so anyway when the disk is full or, like Safari, when a site has not been opened for a while. The app never guesses whether somebody is a man or a woman: it asks which body belongs to the photo. The likeness is good but not exact: brown and dark skin can still come out too light, most of all in bright photos, and the jaw and neck of older people a little too young. Tied hair is guessed from the front: now and then a bun is missed, or short hair combed straight back gets one. Everyone gets the same well-kept teeth, and small earrings are sometimes misread. [`docs/PHOTO.md`](docs/PHOTO.md) describes the steps.
 
 ## How it works
 
