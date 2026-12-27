@@ -61,8 +61,13 @@ export class CameraRig {
     }
     this._focus(dt); this.frame(); const low = this._low(n); if (n.pitch < low - .02) { n.pitch = low; this.frame(); } // another lens or another shape of the frame has moved the camera back, and down
   }
-  /** The person back in the middle, at the height that suits this distance; direction and zoom stay. */
-  center() { this.go({ f: this.home(this.goal.span) }, .35); }
+  /** The person in the middle, as they stand just now and as seen from here, at the height that suits this distance; direction and zoom stay. Close up the middle is that of the head, from ear to ear or from nose to back; farther away the hips count as well. */
+  center() {
+    const H = this.e.human, J = H?.head, r = H?.rest, g = this.goal, y = g.yaw * D, x = Math.cos(y), z = -Math.sin(y), f = this.home(g.span); if (J && r) {
+      let a = 1e9, b = -1e9; for (let i = 0; i < H.nHead * 3; i += 3) { if (r[i + 1] < H.joints[16]) continue; const u = (J[0] * r[i] + J[4] * r[i + 1] + J[8] * r[i + 2] + J[12]) * x + (J[2] * r[i] + J[6] * r[i + 1] + J[10] * r[i + 2] + J[14]) * z; if (u < a) a = u; if (u > b) b = u; }
+      const K = H.J[0], [p, q, s] = H.joints, hips = (K[0] * p + K[4] * q + K[8] * s + K[12]) * x + (K[2] * p + K[6] * q + K[10] * s + K[14]) * z, u = lerp((a + b) / 2, hips, .5 * ease((g.span - .8) / 1.1)) - f[0] * x - f[2] * z; if (Number.isFinite(u)) { f[0] += x * u; f[2] += z * u; }
+    } this.go({ f }, .35);
+  }
   /** Ends every movement: the camera stands where it was going, at the height of whoever is there now. */
   arrive() { this.vel = [0, 0]; this.update(1); this.update(1); }
   axes() { const y = this.now.yaw * D, p = this.now.pitch * D; return [[Math.cos(y), 0, -Math.sin(y)], [-Math.sin(y) * Math.sin(p), Math.cos(p), -Math.cos(y) * Math.sin(p)]]; }
