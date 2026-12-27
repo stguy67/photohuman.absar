@@ -1872,14 +1872,14 @@
 },
 "minidress": {
 "kind": "top",
-"hem": 0.63643716257984,
+"hem": 0.6363330796220088,
 "map": "minidress.jpg",
 "stance": 3,
 "mixed": [
 "chestMan"
 ],
-"n": 6866,
-"nr": 8303,
+"n": 6574,
+"nr": 7890,
 "centre": [
 0.0,
 0.9,
@@ -1889,145 +1889,145 @@
 "arrays": {
 "pos": {
 "shape": [
-6866,
+6574,
 3
 ],
-"scale": 1.8194137291059423e-05,
+"scale": 1.819455781229038e-05,
 "dtype": "int16",
 "off": 0
 },
 "posF": {
 "shape": [
-6866,
+6574,
 3
 ],
-"scale": 1.8057164448217142e-05,
+"scale": 1.805864931363153e-05,
 "dtype": "int16",
-"off": 41196
+"off": 39444
 },
 "ring": {
 "shape": [
-6866,
+6574,
 8
 ],
 "dtype": "uint16",
-"off": 82392
+"off": 78888
 },
 "skinIdx": {
 "shape": [
-6866,
+6574,
 4
 ],
 "dtype": "uint8",
-"off": 192248
+"off": 184072
 },
 "skinWgt": {
 "shape": [
-6866,
+6574,
 4
 ],
 "dtype": "uint8",
-"off": 219712
+"off": 210368
 },
 "bindIdx": {
 "shape": [
-6866,
+6574,
 4
 ],
 "dtype": "uint16",
-"off": 247176
+"off": 236664
 },
 "bindWgt": {
 "shape": [
-6866,
+6574,
 4
 ],
 "dtype": "uint16",
-"off": 302104
+"off": 289256
 },
 "gap": {
 "shape": [
-6866
+6574
 ],
-"scale": 1.6183224050920177e-06,
+"scale": 1.6176950619764773e-06,
 "dtype": "int16",
-"off": 357032
+"off": 341848
 },
 "rGeo": {
 "shape": [
-8303
+7890
 ],
 "dtype": "uint16",
-"off": 370764
+"off": 354996
 },
 "rUV": {
 "shape": [
-8303,
+7890,
 2
 ],
 "dtype": "float32",
-"off": 387372
+"off": 370776
 },
 "rTan": {
 "shape": [
-8303
+7890
 ],
 "dtype": "uint16",
-"off": 453796
+"off": 433896
 },
 "rAng": {
 "shape": [
-8303,
+7890,
 2
 ],
 "scale": 9.587672516830327e-05,
 "dtype": "int16",
-"off": 470404
+"off": 449676
 },
 "rSeam": {
 "shape": [
-8303,
+7890,
 2
 ],
 "scale": 3.051850947599719e-05,
 "dtype": "int16",
-"off": 503616
+"off": 481236
 },
 "rInfo": {
 "shape": [
-8303,
+7890,
 2
 ],
 "dtype": "uint8",
-"off": 536828
+"off": 512796
 },
 "idx": {
 "shape": [
-13336,
+12803,
 3
 ],
 "dtype": "uint16",
-"off": 553436
+"off": 528576
 },
 "hidden": {
 "shape": [
 4639
 ],
 "dtype": "uint8",
-"off": 633452
+"off": 605396
 }
 }
 },
 "gown": {
 "kind": "top",
-"hem": 0.02936693493344722,
+"hem": 0.02952297695843065,
 "map": "gown.jpg",
 "stance": 3,
 "mixed": [
 "chestMan"
 ],
-"n": 7451,
-"nr": 8983,
+"n": 7241,
+"nr": 8693,
 "centre": [
 0.0,
 0.9,
@@ -2037,132 +2037,132 @@
 "arrays": {
 "pos": {
 "shape": [
-7451,
+7241,
 3
 ],
-"scale": 2.6663644644812512e-05,
+"scale": 2.6365133865332362e-05,
 "dtype": "int16",
 "off": 0
 },
 "posF": {
 "shape": [
-7451,
+7241,
 3
 ],
-"scale": 2.649235697257912e-05,
+"scale": 2.6270274846767623e-05,
 "dtype": "int16",
-"off": 44708
+"off": 43448
 },
 "ring": {
 "shape": [
-7451,
+7241,
 8
 ],
 "dtype": "uint16",
-"off": 89416
+"off": 86896
 },
 "skinIdx": {
 "shape": [
-7451,
+7241,
 4
 ],
 "dtype": "uint8",
-"off": 208632
+"off": 202752
 },
 "skinWgt": {
 "shape": [
-7451,
+7241,
 4
 ],
 "dtype": "uint8",
-"off": 238436
+"off": 231716
 },
 "bindIdx": {
 "shape": [
-7451,
+7241,
 4
 ],
 "dtype": "uint16",
-"off": 268240
+"off": 260680
 },
 "bindWgt": {
 "shape": [
-7451,
+7241,
 4
 ],
 "dtype": "uint16",
-"off": 327848
+"off": 318608
 },
 "gap": {
 "shape": [
-7451
+7241
 ],
-"scale": 4.281637000438041e-06,
+"scale": 4.279317718169642e-06,
 "dtype": "int16",
-"off": 387456
+"off": 376536
 },
 "rGeo": {
 "shape": [
-8983
+8693
 ],
 "dtype": "uint16",
-"off": 402360
+"off": 391020
 },
 "rUV": {
 "shape": [
-8983,
+8693,
 2
 ],
 "dtype": "float32",
-"off": 420328
+"off": 408408
 },
 "rTan": {
 "shape": [
-8983
+8693
 ],
 "dtype": "uint16",
-"off": 492192
+"off": 477952
 },
 "rAng": {
 "shape": [
-8983,
+8693,
 2
 ],
 "scale": 9.587672516830327e-05,
 "dtype": "int16",
-"off": 510160
+"off": 495340
 },
 "rSeam": {
 "shape": [
-8983,
+8693,
 2
 ],
 "scale": 3.581262313370838e-05,
 "dtype": "int16",
-"off": 546092
+"off": 530112
 },
 "rInfo": {
 "shape": [
-8983,
+8693,
 2
 ],
 "dtype": "uint8",
-"off": 582024
+"off": 564884
 },
 "idx": {
 "shape": [
-14524,
+14135,
 3
 ],
 "dtype": "uint16",
-"off": 599992
+"off": 582272
 },
 "hidden": {
 "shape": [
 4639
 ],
 "dtype": "uint8",
-"off": 687136
+"off": 667084
 }
 }
 },

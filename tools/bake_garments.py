@@ -835,8 +835,8 @@ def make_singlet(B,a):
     o=dict(id='singlet',h=.0108,fine={'neck':.0062,'armL':.007,'armR':.007,'hem':.0105},thick={JERSEY:.0012},hem_k=1.7,hems={(p,c):.02 if c=='hem' else .008 for p,c in E}); both_=lambda x,c:np.concatenate([loop(pt,M,x,p,c) for p in('front','back')]); op=lambda x:[(both_(x,'neck'),.03),(both_(x,'armL'),.045),(both_(x,'armR'),.045),(both_(x,'hem'),.05)]; return top_done(pt,B,M,x,xF,o,op)
 
 # ---- halter dresses. They are not sewn round raised arms like a top: stretch cloth starts wrapped round the body, a little too tight across and too long downwards (ruched), and only has to settle
-MINI=dict(hem=.640,flare=[(.64,1.)],v=[(1.435,.068),(1.40,.068),(1.34,.066),(1.28,.054),(1.235,.040),(1.20,.029),(1.165,.024),(1.135,.021),(1.118,.012),(1.114,0)],ruche=1.03,folds=.0030)
-GOWN=dict(hem=.045,flare=[(.045,1.62),(.20,1.36),(.36,1.14),(.50,1.),(.64,1.)],v=[(1.435,.068),(1.40,.072),(1.34,.071),(1.28,.059),(1.235,.043),(1.20,.024),(1.172,0)],ruche=1.02,folds=.0018)
+MINI=dict(hem=.640,flare=[(.64,1.)],v=[(1.435,.068),(1.40,.068),(1.365,.064),(1.33,.052),(1.303,.034),(1.288,.017),(1.283,0)],ruche=1.03,folds=.0030)
+GOWN=dict(hem=.045,flare=[(.045,1.62),(.20,1.36),(.36,1.14),(.50,1.),(.64,1.)],v=[(1.435,.068),(1.40,.070),(1.365,.064),(1.33,.050),(1.30,.030),(1.273,0)],ruche=1.02,folds=.0018)
 ST=dict(rho=.17,stretch=4e-3,squash=6e-3,bend=1.4e-5); D_ARM=[(1.235,.250),(1.250,.215),(1.275,.180),(1.310,.148),(1.345,.124),(1.385,.105),(1.435,.088)]; D_BACK=1.165; D_W=.25; D_NAPE=.110      # front edge at the arm: height, width (ends below the ridge of a woman's shoulder, from there on it is the strap that lies on the skin; starts well below the armpit: any higher and the arm pushes the seam into a fold); top of the back; half width of a panel; half length of the strap behind the neck
 def dress_pattern(o):
     """Two panels and a strap round the nape. Panel coordinates: y is the height on the body, x the share of the way from the middle to the side seam (times D_W); above the armpit x is simply the width."""
