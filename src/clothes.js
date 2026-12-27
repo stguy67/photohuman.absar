@@ -30,16 +30,16 @@ export const GARMENTS = {
   turtleneck: { kind: 'top', label: 'Turtleneck', slots: ['wool', 'woolrib'], stitch: 0, fuzz: .0016, cling: 1 },
   shirt: { kind: 'top', label: 'Shirt', slots: ['poplin', 'poplin', 'collar', { fab: 'button', color: '#e8e4da' }], stitch: .8 },
   tee: { kind: 'top', label: 'T-shirt', slots: ['jersey', 'finerib'], stitch: .5, fuzz: .0005 },
-  singlet: { kind: 'top', label: 'Singlet', slots: ['sport'], stitch: .4 },
+  singlet: { kind: 'top', label: 'Singlet', slots: ['sport'], stitch: .4, sleeveless: true },
   // a dress is a top without trousers under it; `tight`: follows the skin instead of hanging from the bust; `cast`: only for the invented people, not for those from photos
-  minidress: { kind: 'top', label: 'Halter mini dress', slots: ['satin'], stitch: 0, dress: true, tight: true, cast: true },
-  gown: { kind: 'top', label: 'Halter gown', slots: ['satin'], stitch: 0, dress: true, tight: true, cast: true },
+  minidress: { kind: 'top', label: 'Mini dress', slots: ['satin'], stitch: 0, dress: true, tight: true, sleeveless: true, cast: true },
+  gown: { kind: 'top', label: 'Gown', slots: ['satin'], stitch: 0, dress: true, tight: true, sleeveless: true, cast: true },
   jeans: { kind: 'bottom', label: 'Jeans', slots: ['denim', 'denim'], thread: '#b98a52', stitch: .9 },
   chinos: { kind: 'bottom', label: 'Chinos', slots: ['twill', 'twill'], stitch: .5 },
-  shorts: { kind: 'bottom', label: 'Running shorts', slots: ['shell', 'shell'], stitch: .4 },
+  shorts: { kind: 'bottom', label: 'Shorts', slots: ['shell', 'shell'], stitch: .4 },
   sneakers: { kind: 'shoes', label: 'Sneakers', slots: ['leather', { fab: 'mesh', mix: .12, to: '#8b8f90' }, { fab: 'rubber', color: '#e6e3da' }, { fab: 'lace', color: '#eeede8' }, { fab: 'leather', mix: .6, to: '#59635f' }, { fab: 'rubber', color: '#b9ab94' }, { fab: 'finerib', color: '#d5d5d1' }, { fab: 'metal', color: '#8f9092' }, { fab: 'suede', dim: .7, mix: .1, to: '#7e8183' }], threadMix: [.4, '#8a8a84'], stitch: .8 },
-  pumps: { kind: 'shoes', label: 'High heels', heel: true, snug: true, slots: ['nappa', { fab: 'leather', color: '#c9ab8c' }, { fab: 'rubber', color: '#2b2523' }, 'nappa', { fab: 'rubber', color: '#1d1b1b' }], stitch: .5 },
   flats: { kind: 'shoes', label: 'Flats', heel: true, snug: true, slots: ['nappa', { fab: 'leather', color: '#c9ab8c' }, { fab: 'rubber', color: '#2b2523' }, { fab: 'rubber', color: '#2b2523' }, { fab: 'rubber', color: '#1d1b1b' }], stitch: .5 },
+  pumps: { kind: 'shoes', label: 'High heels', heel: true, snug: true, slots: ['nappa', { fab: 'leather', color: '#c9ab8c' }, { fab: 'rubber', color: '#2b2523' }, 'nappa', { fab: 'rubber', color: '#1d1b1b' }], stitch: .5 },
 };
 /** Fabric tiles a garment needs as it was made; loose fibres are cut from the fleece. */
 const tilesOf = d => [...new Set(d.slots.map(s => FAB[s.fab || s].tile).concat(d.fuzz ? 'fleece' : []))];
@@ -63,9 +63,11 @@ export async function create(engine) {
       buf_(Uint32Array.from(a.rGeo), 0, 1, gl.UNSIGNED_INT, true); buf_(a.rUV, 1, 2, gl.FLOAT); buf_(Uint32Array.from(a.rTan), 2, 1, gl.UNSIGNED_INT, true); buf_(a.rAng, 3, 2, gl.FLOAT); buf_(a.rSeam, 4, 2, gl.FLOAT); buf_(a.rInfo, 5, 2, gl.UNSIGNED_BYTE, true);
       const eb = gl.createBuffer(); bufs.push(eb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint32Array.from(a.idx), gl.DYNAMIC_DRAW); gl.bindVertexArray(null);
       const hid = new Uint8Array(human.nBody); for (let i = 0; i < hid.length; i++) hid[i] = a.hidden[i >> 3] >> (i & 7) & 1;
-      return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, hidden: hid, idx: a.idx, vao, bufs, count: a.idx.length, size: m.size, fold, afterShape: fit };
+      return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, rim: GARMENTS[id].sleeveless && rim(a, n), hidden: hid, idx: a.idx, vao, bufs, count: a.idx.length, size: m.size, fold, afterShape: fit };
     })().catch(e => { cache.delete(id); throw e; })); return cache.get(id);
   }
+  /** Which vertices lie on a finished edge. */
+  const rim = (a, n) => { const o = new Uint8Array(n); a.rGeo.forEach((g, i) => { if (a.rInfo[i * 2 + 1] === 3 && Math.abs(a.rSeam[i * 2]) < .002) o[g] = 1; }); return o; };
   /** Frees what has not been worn for longest, except the last few pieces. */
   function tidy() {
     for (const { id } of worn) { const p = cache.get(id); cache.delete(id); if (p) cache.set(id, p); } const off = [...cache.keys()].filter(id => !worn.some(g => g.id === id));
@@ -77,6 +79,7 @@ export async function create(engine) {
     const key = ids.join(); if (key === wantKey) return job; wantKey = key; const turn = ++turns; /* only the latest change goes on: an earlier one for the same clothes may hold pieces that have been freed since */ return job = (async () => {
       const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); return worn.find(g => g.def.kind === GARMENTS[id].kind); /* nobody undresses for clothes that did not arrive */ })))).filter(Boolean); if (turn === turns && worn.length && set.length === worn.length && set.every((g, i) => g === worn[i])) return; if (cut()) await tiles.load([cut()]).catch(() => { }); if (turn !== turns) return job;
       while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (turn !== turns) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); for (let i = 0; i < hid.length; i++) hid[i] |= g.hidden[i]; }
+      const long = set.find(g => g.def.dress), shod = set.find(g => g.def.kind === 'shoes'); if (long) for (let i = human.nHead; i < hid.length; i++) if (human.template[i * 3 + 1] < long.meta.hem + .16) hid[i] = shod ? shod.hidden[i] : 0;   // one looks in under the skirt, and in shoes with a heel it hangs higher above the feet
       masks = set.length ? open(hid, set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')) : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); tint(true); tidy(); engine.reset = true;
     })().catch(e => { failed = performance.now(); console.warn('clothes: ' + e.message); });
   }
@@ -87,7 +90,9 @@ export async function create(engine) {
     const R = human.a.ring, seen = new Uint8Array(hid.length), { skinIdx: J, skinWgt: V } = human.a, arm = (i, I = J, W = V) => { let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (I[k] > 8 && I[k] < 12 || I[k] > 12) w += W[k]; return w > 127; }, deep = i => low?.hidden[i] ? 0 : arm(i) ? 9 : human.template[i * 3 + 1] < 1.38 && human.template[i * 3 + 1] > .3 ? 4 : 0; let edge = [];
     for (let i = human.nHead; i < hid.length; i++) if (!hid[i] && !seen[i]) { const L = [i]; seen[i] = 1; for (let q = 0; q < L.length; q++) for (let k = 0; k < 8; k++) { const j = R[L[q] * 8 + k]; if (j >= human.nHead && !hid[j] && !seen[j]) { seen[j] = 1; L.push(j); } } if (L.length > 300) edge.push(...L); else if (Math.abs(human.template[i * 3]) > .1) for (const j of L) hid[j] = 1; }
     const o = hid.slice(); for (let r = 0; r < 9; r++) { const next = []; for (const i of edge) for (let k = 0; k < 8; k++) { const j = R[i * 8 + k]; if (o[j] && r < deep(j)) { o[j] = 0; next.push(j); } } edge = next; }
-    if (top) { let cuff = 9; for (let i = 0; i < top.n; i++) if (arm(i, top.skinIdx, top.skinWgt)) cuff = Math.min(cuff, top.base[i * 3 + 1]); cuff = Math.max(cuff + .055, 1.2); for (let i = human.nHead; i < hid.length; i++) if (Math.abs(human.template[i * 3]) > .12 && human.template[i * 3 + 1] > cuff) hid[i] = 1; } return [hid, o];
+    if (top?.def.sleeveless) {   // one looks in at the edges round arms, neck and back: 4.5 cm of skin stay under them. The cloth lies on it there and moves with it
+      const L = [], P = human.template, b = top.base; top.rim.forEach((v, i) => { if (v && b[i * 3 + 1] > 1.05) L.push(i * 3); }); for (let i = human.nHead; i < hid.length; i++) if (hid[i] && P[i * 3 + 1] > 1.04) for (const j of L) if ((P[i * 3] - b[j]) ** 2 + (P[i * 3 + 1] - b[j + 1]) ** 2 + (P[i * 3 + 2] - b[j + 2]) ** 2 < .045 ** 2) { hid[i] = o[i] = 0; break; }
+    } else if (top) { let cuff = 9; for (let i = 0; i < top.n; i++) if (arm(i, top.skinIdx, top.skinWgt)) cuff = Math.min(cuff, top.base[i * 3 + 1]); cuff = Math.max(cuff + .055, 1.2); for (let i = human.nHead; i < hid.length; i++) if (Math.abs(human.template[i * 3]) > .12 && human.template[i * 3 + 1] > cuff) hid[i] = 1; } return [hid, o];
   }
   /** Leaves out triangles that another garment covers completely: trousers under a top, shoes inside the trouser legs. */
   function trim(set) {
@@ -120,7 +125,7 @@ export async function create(engine) {
   function fit(h, g) {
     const { rest } = h, n = g.n, o = g.off * 3, B = g.bindIdx, W = g.bindWgt, b0 = g.now ||= g.base.slice(), A = g.ctl ||= [controls(g, .06), controls(g, .03)], D = g._d ||= new Float32Array(n * 3), E = g._e ||= new Float32Array(n * 3), M = g._m ||= new Float32Array(n * 3), P = g._p ||= new Float32Array(n);
     const fig = g.turn ? Math.min(1, Math.max(-1, h.sliders.body.figure || 0)) : 0; if (g.turn && g.fig !== fig) { g.fig = fig; for (let i = 0; i < n * 3; i++) b0[i] = g.base[i] + fig * g.turn[i]; }
-    const carry = fig > 0 ? g.carryM : g.carry; let moved = 0; for (let i = 0; i < n * 3; i++) { D[i] = rest[o + i] - g.base[i] - (fig && fig * carry[i]); moved = Math.max(moved, Math.abs(D[i])); } if (moved < 1e-5) { for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i]; return; }
+    const carry = fig > 0 ? g.carryM : g.carry; let moved = 0; for (let i = 0; i < n * 3; i++) { D[i] = rest[o + i] - g.base[i] - (fig && fig * carry[i]); moved = Math.max(moved, Math.abs(D[i])); } if (moved < 1e-5 && !g.def.sleeveless) { for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i]; return; }
     if (g.def.kind === 'shoes') return shoes(h, g, D, E);
     const on = smooth(0, .012, moved);   // on the body it was draped on a garment is drawn as it is; what follows sets in with the first centimetre of difference, or the first touch of a slider would make the cloth jump
     const top = g.def.kind === 'top', chest = top && fig > 0; if (chest) average(A[1], D, M);
@@ -142,7 +147,20 @@ export async function create(engine) {
       }
       if (!any) break; spread(c, P); spread(A[1], P, true); for (let i = 0; i < n; i++) { const p = P[i], q = i * 3; D[q] += M[q] * p; D[q + 1] += M[q + 1] * p; D[q + 2] += M[q + 2] * p; }
     }
+    if (g.def.sleeveless) lie(h, g, b0, D, E);
     for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i] + D[i];
+  }
+  /** Without sleeves the edges round arms, neck and back are seen from the side: they are elastic and lie on the skin instead of standing off it, and the cloth goes over into them within a few centimetres. E: which way is out. */
+  function lie({ rest }, g, b0, D, E) {
+    const n = g.n, B = g.bindIdx, W = g.bindWgt, b = g.base, { near, thick } = g.edge ||= (() => {   // near: 1 at an edge, 0 further in; the hem at the bottom hangs free. thick: a hem is folded over, its inner side lies closer
+      const L = [], near = new Float32Array(n), thick = new Float32Array(n), R = g.ring, [r0, r1] = g.def.tight ? [.02, .075] : [.006, .05]; g.rim.forEach((r, i) => { if (r && b[i * 3 + 1] > 1.08) L.push(i * 3); });
+      for (let i = 0; i < n; i++) {
+        const q = i * 3; let d = r1 * r1; if (b[q + 1] > 1.) for (const j of L) d = Math.min(d, (b[q] - b[j]) ** 2 + (b[q + 1] - b[j + 1]) ** 2 + (b[q + 2] - b[j + 2]) ** 2); near[i] = 1 - smooth(r0, r1, Math.sqrt(d));
+        let s = 0; for (let k = 0, j = R[i * 8 + 7] * 3; k < 8; k++) { const l = R[i * 8 + k] * 3, u = [0, 1, 2].map(c => b[j + c] - b[q + c]), v = [0, 1, 2].map(c => b[l + c] - b[q + c]); s += (u[1] * v[2] - u[2] * v[1]) * E[q] + (u[2] * v[0] - u[0] * v[2]) * E[q + 1] + (u[0] * v[1] - u[1] * v[0]) * E[q + 2]; j = l; } thick[i] = s > 0 ? .0042 : .003;
+      } return { near, thick };
+    })();
+    const w = g._w ||= new Float32Array(n); for (let i = 0; i < n; i++) w[i] = b[i * 3 + 2] > .02 && b[i * 3 + 1] < 1.27 ? smooth(.1, .3, -E[i * 3 + 1]) : 0; spread(g.ctl[1], w); spread(g.ctl[1], w, true);   // under the bust it runs straight on to the ribs
+    for (let i = 0; i < n; i++) if (near[i]) { const q = i * 3; let d = 0; for (let k = 0; k < 3; k++) { let s = b0[q + k] + D[q + k]; for (let c = 0; c < 4; c++) s -= W[i * 4 + c] * rest[B[i * 4 + c] * 3 + k]; d += s * E[q + k]; } d = (thick[i] - d) * near[i] * (1 - w[i]); for (let k = q; k < q + 3; k++) D[k] += d * E[k]; }
   }
   /** Cloth hangs: below a fuller bust or belly it falls instead of following the skin back in, and on a slimmer body it does not stand out below. Works on the distance from the middle of the body, by angle and height. */
   function hang(h, g, b0, D, E) {
@@ -245,8 +263,9 @@ export async function create(engine) {
     update() { if (failed && performance.now() - failed > 6000) { failed = 0; wantKey = ''; } wear(wanted()); tint(); cover(); },   // after a failed download: another try now and then
   };
   const opt = kind => Object.keys(GARMENTS).filter(k => offered(k) && GARMENTS[k].kind === kind).map(k => ({ value: k, label: GARMENTS[k].label })), sw = o => Object.entries(o).map(([label, value]) => ({ value, label, swatch: value })), C = (group, key, label, type, options) => ({ tab: 'Clothes', group, key: 'clothes.' + key, label, type, options });
-  self.controls = [{ ...C('Top', 'top', 'Top', 'choice', opt('top')), off: castOnly }, C('Top', 'topColor', 'Color', 'choice', sw(COLORS)), C('Top', 'topColor', 'Custom color', 'color'), C('Top', 'fabric', 'Fabric', 'choice', [{ value: 'auto', label: 'As made' }, ...Object.entries(FABRICS).map(([value, label]) => ({ value, label }))]), { ...C('Top', 'moving', 'Moving cloth', 'toggle'), hint: 'Tops swing and fold with the body. Switches itself off on slow devices.', get: () => motion.asked && !motion.off, note: () => motion.asked ? { slow: 'Off for now: too slow on this device', broken: 'Off: did not work on this device' }[motion.off] : '', run: () => motion.retry() }];
-  if (opt('bottom').length) self.controls.push(C('Trousers', 'bottom', 'Trousers', 'choice', opt('bottom')), C('Trousers', 'bottomColor', 'Color', 'choice', sw(BOTTOM_COLORS)), C('Trousers', 'bottomColor', 'Custom color', 'color'));
+  const inDress = () => !!GARMENTS[pick('top', engine.params.clothes.top)]?.dress, apart = c => ({ ...c, when: () => !inDress() }); /* a dress is worn without trousers; those chosen before come back after it */
+  self.controls = [{ ...C('Top', 'top', 'Top', 'choice', opt('top')), off: castOnly }, C('Top', 'topColor', 'Color', 'choice', sw(COLORS)), C('Top', 'topColor', 'Custom color', 'color'), C('Top', 'fabric', 'Fabric', 'choice', [{ value: 'auto', label: 'As made' }, ...Object.entries(FABRICS).map(([value, label]) => ({ value, label }))]), { ...apart(C('Top', 'moving', 'Moving cloth', 'toggle')), hint: 'Tops swing and fold with the body. Switches itself off on slow devices.', get: () => motion.asked && !motion.off, note: () => motion.asked ? { slow: 'Off for now: too slow on this device', broken: 'Off: did not work on this device' }[motion.off] : '', run: () => motion.retry() }];
+  if (opt('bottom').length) self.controls.push(...[C('Trousers', 'bottom', 'Trousers', 'choice', opt('bottom')), C('Trousers', 'bottomColor', 'Color', 'choice', sw(BOTTOM_COLORS)), C('Trousers', 'bottomColor', 'Custom color', 'color')].map(apart));
   if (opt('shoes').length) self.controls.push(C('Shoes', 'shoes', 'Shoes', 'choice', opt('shoes')), C('Shoes', 'shoeColor', 'Color', 'choice', sw(SHOE_COLORS)), C('Shoes', 'shoeColor', 'Custom color', 'color'));
   engine.addMaterial(createCloth(engine, () => worn.filter(g => g.uCol), tiles)); engine.addMaterial(createFuzz(engine, () => worn.filter(g => g.uCol && g.def.fuzz), tiles)); engine.addModule(self); self.normalise(); await wear(wanted()); return self;
 }
