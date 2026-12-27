@@ -1065,7 +1065,7 @@ def make_sneakers(B,a):
         if (f*np.broadcast_to(nref,P.shape).reshape(-1,3)[t[:,0]]).sum()<0: t=t[:,::-1]
         k=len(parts); T.append(t+nu); nu+=ny*nx; Tp.append(np.full(len(t),k)); inn=np.repeat(np.arange(ny-1)>=ny-1-inner,nx-1); Tin.append(np.r_[inn,inn]); U.append(np.asarray(uv,float).reshape(-1,2)); Ug.append(ids.ravel()); Up.append(np.full(ny*nx,k)); Us.append(np.where(np.repeat(np.arange(ny)>=ny-inner,nx),-1,1)); lines.append(list(li)); parts.append(part); pst.append(style); tag.append(name); return ids
     arc=lambda Q,ax:np.concatenate([np.zeros_like(Q.take([0],ax)[...,0]),np.cumsum(np.linalg.norm(np.diff(Q,axis=ax),axis=-1),ax)],ax)
-    fp=B.P[B.used]; cp_,cn_=B.samples(B.P)
+    fp=B.P[B.used]; cp_,cn_=B.samples(B.P)[:2]
     for sd in (1,-1):
         foot=fp[(fp[:,0]*sd>0)&(fp[:,1]<.25)]*[sd,1,1]; low=foot[foot[:,1]<.05][:,[0,2]]; c0=low.mean(0); d=np.linalg.svd(low-c0)[2][0]; d*=np.sign(d[1]); R=np.array([[d[1],-d[0]],[d[0],d[1]]]); loc=lambda P:np.c_[(P[:,[0,2]]-c0)@R.T,P[:,1]]
         def wld(L): L=np.asarray(L); w=L[...,:2]@R+c0; return np.stack([w[...,0]*sd,L[...,2],w[...,1]],-1)
@@ -1166,6 +1166,68 @@ def make_sneakers(B,a):
     r=[np.r_[P,P[g['F']].mean(1)] for P in (shoe_fit(Bs[0],b,g) for b in Bs[1:])]; n=[np.r_[ring_normals(P[:len(g['P'])],g['ring']),norm(np.cross(P[g['F'][:,1]]-P[g['F'][:,0]],P[g['F'][:,2]]-P[g['F'][:,0]]))] for P in r]; P=np.r_[g['P'],g['P'][g['F']].mean(1)]; k=np.ones(len(P),bool)
     for s in (1,-1): m=P[:,0]*s>0; c=P[m&(P[:,1]>.14)].mean(0); k[m]=((P[m]-c)*n[0][m])[:,[0,2]].sum(1)>-.004      # only what faces outwards can hold cloth up
     k|=P[:,1]<.05; np.savez(f'{a.cache}/sneakers_layer.npz',p=r[0][k],n=n[0][k],pF=r[1][k],nF=n[1][k]); return g
+def make_pumps(B,a,id='pumps',long=.082,tip=.0052,point=.026,slim=.45,throat=.026,power=3.2):
+    """Low-cut shoes on the bare foot. They are made round the foot as it stands in the model, flat, heel and all: the app then tilts the foot until heel and ball both touch the floor (src/core/legs.js).
+    long: height of the heel, tip: its radius at the floor, point: how far the toe runs on past the toes, slim: 0 round toe .. 1 pointed, throat: where the opening ends in front (from the middle of the foot), power: how quickly the heel narrows."""
+    B=B[0]; NX,NR=72,11; UP,LI,SO,HE,TI=range(5); G=[];Ug=[];U=[];Up=[];Us=[];T=[];Tp=[];Tin=[];lines=[];parts=[];tag=[]; ng=nu=0; tops=[]; hide=np.zeros(len(B.P),bool)
+    arc=lambda Q,ax:np.concatenate([np.zeros_like(Q.take([0],ax)[...,0]),np.cumsum(np.linalg.norm(np.diff(Q,axis=ax),axis=-1),ax)],ax)
+    def grid(P,uv,part,nref,li=(),first=None,inner=0,name=''):
+        """Rows x columns x 3, closed round the columns; nref: which way it faces."""
+        nonlocal ng,nu
+        ny,nx=P.shape[:2]; m=nx-1; ids=np.zeros((ny,nx),int); r0=0
+        if first is not None: ids[0]=first; r0=1
+        ids[r0:,:m]=ng+np.arange((ny-r0)*m).reshape(-1,m); ids[r0:,m]=ids[r0:,0]; G.append(P[r0:,:m].reshape(-1,3)); ng+=(ny-r0)*m; I=np.arange(ny*nx).reshape(ny,nx); p,b,c,d=(q.ravel() for q in (I[:-1,:-1],I[:-1,1:],I[1:,1:],I[1:,:-1])); t=np.concatenate([np.stack([p,b,c],-1),np.stack([p,c,d],-1)]); q=P.reshape(-1,3); f=np.cross(q[t[:,1]]-q[t[:,0]],q[t[:,2]]-q[t[:,0]])
+        if (f*np.broadcast_to(nref,P.shape).reshape(-1,3)[t[:,0]]).sum()<0: t=t[:,::-1]
+        k=len(parts); T.append(t+nu); nu+=ny*nx; Tp.append(np.full(len(t),k)); inn=np.repeat(np.arange(ny-1)>=ny-1-inner,m); Tin.append(np.r_[inn,inn]); U.append(np.asarray(uv,float).reshape(-1,2)); Ug.append(ids.ravel()); Up.append(np.full(ny*nx,k)); Us.append(np.where(np.repeat(np.arange(ny)>=ny-inner,nx),-1,1)); lines.append(list(li)); parts.append(part); tag.append(name); return ids
+    cp_,cn_=B.samples(B.P)[:2]; fp=B.P[B.used]
+    for sd in (1,-1):
+        foot=fp[(fp[:,0]*sd>0)&(fp[:,1]<.25)]*[sd,1,1]; low=foot[foot[:,1]<.05][:,[0,2]]; c0=low.mean(0); d=np.linalg.svd(low-c0)[2][0]; d*=np.sign(d[1]); R=np.array([[d[1],-d[0]],[d[0],d[1]]]); loc=lambda P:np.c_[(P[:,[0,2]]-c0)@R.T,P[:,1]]
+        def dirw(L): L=np.asarray(L); w=L[...,:2]@R; return np.stack([w[...,0]*sd,L[...,2],w[...,1]],-1)
+        def wld(L): return dirw(L)+[c0[0]*sd,0,c0[1]]
+        fm=(cp_[:,0]*sd>0)&(cp_[:,1]<.3); n_=cn_[fm]*[sd,1,1]; skin=Collider(loc(cp_[fm]*[sd,1,1]),np.c_[n_[:,[0,2]]@R.T,n_[:,1]]); L=loc(foot); F_=L[L[:,2]<.034]; b0,b1=F_[:,1].min(),F_[:,1].max()
+        # ---- outline of the sole: the foot itself, up to where the toe takes its own shape
+        bs=np.linspace(b0+.012,b1-.052,11); ex=np.array([[F_[np.abs(F_[:,1]-b)<.009][:,0].min(),F_[np.abs(F_[:,1]-b)<.009][:,0].max()] for b in bs]); ex[1:-1]=.5*ex[1:-1]+.25*(ex[:-2]+ex[2:]); ex+=np.array([.0012,-.0012])*smooth(.0,-.05,bs)[:,None]; e0,e1=ex[-1]; ta=(e0+e1)/2-.009*(1-slim*.4); tb=b1+point; bz=bs[-1]; k_=np.array([.30,.56,.78,.93]); w_=(1-k_**(2.3-.75*slim))**(1/(2.2-1.05*slim)); med=[(ta+(e0-ta)*w,bz+(tb-bz)*k) for k,w in zip(k_,w_)]; lat=[(ta+(e1-ta)*w,bz+(tb-bz)*k) for k,w in zip(k_,w_)]
+        hc=ex[0].mean(); O=closed_spline([(hc,b0+.0045),(hc+.0165,b0+.0095)]+[(x,b) for x,b in zip(ex[:,1],bs)]+lat+[(ta,tb)]+med[::-1]+[(x,b) for x,b in zip(ex[::-1,0],bs[::-1])]+[(hc-.0165,b0+.0095)],1200); w=np.r_[0,np.cumsum(1+2.6*smooth(b0+.045,b0+.012,O[1:,1])+1.*smooth(b1-.03,tb,O[1:,1]))]; w=np.interp(np.linspace(0,w[-1],NX+1),w,np.arange(1201)); O=np.stack([np.interp(w,np.arange(1201),O[:,k]) for k in range(2)],1); s=arc(O,0);     # closer together round heel and toe, or skin would show between two columns
+        kt=int(np.argmax(O[:,1])); mid=lambda b:np.interp(b,np.r_[bs,tb],np.r_[ex.mean(1),ta])
+        # ---- edge of the opening: q runs from the toe (0) back to the heel (1) on either side
+        q=np.where(np.arange(NX+1)<=kt,1-s/s[kt],(s-s[kt])/(s[-1]-s[kt])); side=np.where(np.arange(NX+1)<=kt,1.,-1.); cb=throat+(b0-throat)*(.12*q+.88*q**1.35); wide=lambda b,z:np.interp(b,bs,ex[:,1]-ex.mean(1))*np.sqrt(np.clip(1-np.clip((bs[1]-b)/(bs[1]-b0),0,1)**2.2,0,1)); C=np.c_[mid(cb)+side*wide(cb,0)*np.clip(1-(1-np.minimum(q/.50,1))**2.1,0,1)**.5,cb,np.interp(q,[0,.12,.3,.55,.78,.92,1],[.040,.034,.029,.030,.041,.054,.058])]
+        def snap(P,g):
+            c,n=skin.near(P); return c+n*g
+        for _ in range(4):
+            h=C[:,2].copy(); C=snap(C,.0016); C[:,2]=np.where(q>.25,.3*C[:,2]+.7*h,C[:,2])
+            for _ in range(3): r=C[:-1]; C[:-1]=.5*r+.25*(np.roll(r,1,0)+np.roll(r,-1,0)); C[-1]=C[0]
+        for _ in range(10): r=C[:-1]; C[:-1]=C[:-1]+(.5*r+.25*(np.roll(r,1,0)+np.roll(r,-1,0))-r)*smooth(.75,.5,q[:-1])[:,None]; C[-1]=C[0]
+        c,n=skin.near(C); e=((C-c)*n).sum(1); C+=n*np.maximum(.0015+.0005*smooth(.8,.95,q)-e,0)[:,None]; C[-1]=C[0]
+        # ---- upper
+        O3=np.c_[O,np.zeros(NX+1)]; front=smooth(.30,.05,q)[:,None]; Q=O3+(C-O3)*(-.05+.31*front)*[1,1,0]; Q[:,2]=np.maximum(C[:,2]*(.55+.42*front[:,0]),.016); z=np.linspace(0,1,200)[:,None,None]; cu=(1-z)**2*O3+2*z*(1-z)*Q+z*z*C; dome=O3+(C-O3)*z; dome[...,2]=C[:,2]*(1-(1-z[...,0])**1.45)**.5; k=smooth(.52,.30,q)[:,None]; cu=cu*(1-k)+dome*k; l=arc(cu,0);      # in front one plain dome, whatever the toes do
+        X=np.zeros((NR,NX+1,3))
+        for k in range(NX+1): X[:,k]=np.stack([np.interp(np.linspace(0,1,NR)*l[-1,k],l[:,k],cu[:,k,j]) for j in range(3)],1)
+        free=smooth(throat+.004,throat-.030,X[...,1])     # the toes lie inside whatever shape the shoe has; they are hidden
+        for it in range(14):
+            v=X.reshape(-1,3); c,n=skin.near(v); e=((v-c)*n).sum(1); g=.0016+.0016*(1-np.linspace(0,1,NR)**.7)[:,None]*np.ones(NX+1); Z=X+(n*np.clip(g.ravel()-e,0,.006)[:,None]).reshape(X.shape)*free[...,None]; Y=Z.copy(); r=np.roll(Z[:,:-1],1,1)+np.roll(Z[:,:-1],-1,1); Y[1:-1,:-1]=(.5*Z[:,:-1]+.12*r)[1:-1]+.13*(Z[:-2,:-1]+Z[2:,:-1]); Y[:,-1]=Y[:,0]; Y[0]=X[0]; Y[-1]=X[-1]; X=Y
+        for it in range(24):      # no trace of bones and tendons along the sides
+            Y=X.copy(); r=np.roll(X[:,:-1],1,1)+np.roll(X[:,:-1],-1,1); Y[1:-1,:-1]=(.4*X[:,:-1]+.15*r)[1:-1]+.15*(X[:-2,:-1]+X[2:,:-1]); Y[:,-1]=Y[:,0]; X=X+(Y-X)*smooth(-.085,-.045,X[...,1])[...,None]
+        for it in range(5):       # room for the foot beside the opening, given softly so that no bone shows
+            c,n=skin.near(X.reshape(-1,3)); D=(n*np.clip(.0016-((X.reshape(-1,3)-c)*n).sum(1),0,.008)[:,None]).reshape(X.shape)*smooth(throat+.012,throat-.004,X[...,1])[...,None]; D[0]=D[-1]=0
+            for _ in range(5): r=np.roll(D[:,:-1],1,1)+np.roll(D[:,:-1],-1,1); Z=D.copy(); Z[1:-1,:-1]=(.4*D[:,:-1]+.15*r)[1:-1]+.15*(D[:-2,:-1]+D[2:,:-1]); Z[:,-1]=Z[:,0]; D=Z
+            X=X+D
+        g1=np.empty_like(X); g1[:,1:-1]=X[:,2:]-X[:,:-2]; g1[:,0]=g1[:,-1]=X[:,1]-X[:,-2]; N=norm(np.cross(g1,np.gradient(X,axis=0))); N*=np.sign((N*(X-[hc,-.04,.01])).sum()); ln=arc(X,0); uv=np.dstack([np.broadcast_to(s,ln.shape),ln]); up=grid(wld(X),uv,UP,dirw(N),[(np.c_[s,ln[-1]-.0022],7)],name='upper'); tops.append(wld(C))
+        inw=norm(g1[-1]); inw=np.cross(inw,N[-1]); inw*=np.sign((inw*(X[-1]-X[-2])).sum(1))[:,None]; rows=np.array([C,C+N[-1]*.0002+inw*.0007,C-N[-1]*.0004+inw*.0009,C-N[-1]*.0010+inw*.0003,C-N[-1]*.0016-inw*.0012,C-N[-1]*.0026-inw*.0022]); l2=arc(rows,0); grid(wld(rows),np.dstack([np.broadcast_to(s,l2.shape),l2]),LI,dirw(np.concatenate([(N[-1]+inw)[None].repeat(3,0),-N[-1][None].repeat(3,0)])),first=up[-1],name='lining')
+        # ---- inner sole, and the thin sole under it
+        tn=norm(np.r_[O[1:],O[1:2]]-np.r_[O[-2:-1],O[:-1]]); nO=np.c_[tn[:,1],-tn[:,0]]; nO*=np.sign((nO*(O-[0,-.02])).sum()); cm=np.stack([mid(O[:,1]*.86),O[:,1]*.86],1); fan=lambda h,o:np.array([np.c_[(O+nO*o)*(1-k)+cm*k,np.full(NX+1,h)] for k in (0,.1,.35,.7,1)])
+        Z=fan(.0006,-.0012); grid(wld(Z),Z[...,:2],LI,dirw(np.broadcast_to([0,0,1.],Z.shape)),name='insole'); Z=np.array([np.c_[O+nO*o,np.full(NX+1,h)] for o,h in((-.0006,.0010),(.0004,.0004),(.0007,-.0010),(.0003,-.0026),(-.0006,-.0032))]); l3=arc(Z,0); e_=grid(wld(Z),np.dstack([np.broadcast_to(s,l3.shape),-l3]),SO,dirw(np.repeat(np.c_[nO,0*s][None],5,0)),name='welt'); Z=fan(-.0032,-.0004); grid(wld(Z),Z[...,:2],SO,dirw(np.broadcast_to([0,0,-1.],Z.shape)),first=e_[-1],name='sole')
+        # ---- heel: plumb once the foot is tilted, so here it leans forwards by that angle
+        an=np.linspace(0,2*np.pi,29); bf=b0+(.046 if long>.03 else .056); bc=(b0+.0052+bf)/2; hb=(bf-b0-.0052)/2; ball=float((np.array([.150,.075])-c0)@R[1]); th=np.arcsin(np.clip(long/(ball-b0-.022),0,.9)); v=np.array([0,np.sin(th),-np.cos(th)]); f_=np.array([0,np.cos(th),np.sin(th)]); wd=np.interp(bc+hb*np.sin(an),np.r_[b0,bs],np.r_[.012,(ex[:,1]-ex[:,0])/2]); cs=np.sign(np.cos(an))*np.abs(np.cos(an))**.8; seat=np.stack([np.interp(bc+hb*np.sin(an),bs,ex.mean(1))+cs*wd*.97,bc+hb*np.sin(an),np.full(29,-.0026)],1); hub=np.array([hc,b0+(.021 if long>.03 else hb),-.0026]); small=np.stack([cs*(tip if long>.03 else .024),np.sin(an)*(tip*1.1 if long>.03 else hb*.94)],1)
+        rows=[seat*[1,1,0]+[0,0,-.0005]]
+        for t in np.r_[0,.05,.12,.2,.3,.42,.56,.7,.85,.955] if long>.03 else (0,.5): w=(1-t)**power if long>.03 else 1-t; rows.append(seat*w+(1-w)*(hub+small[:,:1]*[1,0,0]+small[:,1:]*f_)+v*long*t)
+        Z=np.array(rows); l4=arc(Z,0); a4=arc(Z,1)[2]; o_=Z-Z.mean(1,keepdims=True); e_=grid(wld(Z),np.dstack([np.broadcast_to(a4,l4.shape),-l4]),HE,dirw(o_),name='heel'); last=Z[-1]; cn=last.mean(0); st=long*(.045 if long>.03 else .5); Z=np.array([last,cn+(last-cn)*1.03+v*.0004,cn+(last-cn)*1.03+v*st,cn+(last-cn)*.9+v*st,cn+(last-cn)*.02+v*st]); l5=arc(Z,0); grid(wld(Z),np.dstack([np.broadcast_to(a4,l5.shape),-l5]),TI,dirw(np.concatenate([(last-cn)[None].repeat(3,0)*50,np.broadcast_to(v,(2,29,3))])),name='tip')
+        if long<.03:      # a small flat bow on the edge in front
+            p,n=C[kt]+N[-1][kt]*.0012,N[-1][kt]; t1=np.array([1.,0,0]); t1=norm(t1-n*(t1@n)); t2=np.cross(n,t1); u=np.linspace(0,2*np.pi,13)
+            for q_ in (1,-1): w=np.array([.0012,.0030,.0052,.0058,.0050,.0008]); x_=np.array([.0005,.004,.009,.014,.0165,.0175]); hh=np.array([.0014,.0022,.0024,.0020,.0016,.0004]); Z=p+(t1*(q_*x_)[:,None])[:,None]+t2*(np.cos(u)*w[:,None])[...,None]+n*(np.sin(u)*hh[:,None]+hh[:,None]-.0006*(x_[:,None]/.01)**2)[...,None]; grid(wld(Z),np.dstack([np.broadcast_to(u*.003,(6,13)),np.broadcast_to(x_[:,None],(6,13))]),UP,dirw(Z-Z.mean(1,keepdims=True)),name='bow')
+            w=np.array([.0002,.0030,.0034,.0030,.0002]); x_=np.array([-.0036,-.0026,0,.0026,.0036]); Z=p+(t1*x_[:,None])[:,None]+t2*(np.cos(u)*w[:,None])[...,None]+n*(np.sin(u)*w[:,None]*.75+.0022)[...,None]; grid(wld(Z),np.dstack([np.broadcast_to(u*.003,(5,13)),np.broadcast_to(x_[:,None],(5,13))]),UP,dirw(Z-Z.mean(1,keepdims=True)),name='knot')
+        lb=loc(B.P*[sd,1,1]); hide|=(B.P[:,0]*sd>0)&(B.P[:,1]<.07)&((lb[:,1]>throat+.0015)|(lb[:,2]<.012)|(((lb-C[(e_:=cKDTree(C).query(lb)[1])])*inw[e_]).sum(1)<-.0018))
+    g=assemble_(id,*(np.concatenate(x) for x in (G,Ug,U,Up,Us,T,Tp,Tin)),lines,parts,np.zeros((len(parts),2)),1.); g['tag']=np.array(tag)[g['pid']]; complete(g,B,[(np.concatenate(tops),.0045)]); g['hidden']=(g['hidden'].astype(bool)|hide).astype(np.uint8); save(g,dict(kind='shoes'),id); return g
+def make_flats(B,a): return make_pumps(B,a,'flats',long=.009,point=.010,slim=.12,throat=.034)
 def shoe_fit(B,b,g):
     """Shoes on another body, as src/clothes.js does it: the shoe grows as one piece with its foot, the sock follows the leg."""
     P=g['P']; O=P.copy(); D=((b.P-B.P)[g['bindIdx'].astype(int)]*g['bindWgt'][...,None]).sum(1); w=smooth(.055,.10,P[:,1])[:,None]
@@ -1205,7 +1267,7 @@ TOPS=dict(   # what each top is cut from and how the woman's version differs: ha
     turtleneck=dict(lie=dict(keep=.25,slope=.05,level=.3),pattern=lambda:top_pattern(KNIT),fabs=ribs(KN,KR),gap=ribs(.0032,.0042),cut=top_cut(KNIT,[(.876,.274),(.95,.257),(1.10,.220),(1.226,.249)],tip=.182,sleeve=.88,cuff=.92,rib=1.04,sway=.048,short=.012)),
     shirt=dict(lie=dict(keep=.25,slope=.12,level=.6),pattern=shirt_pattern,fabs=lambda pt:[PS if p.part==2 else PO for p in pt.panels],gap=lambda pt:[.004 if p.part==2 else .003 for p in pt.panels],sim=dict(cling=.28),cut=top_cut(SHIRT,[(.806,.276),(.93,.262),(1.10,.226),(1.216,.256)],tip=.186,sleeve=.89,cuff=.92,seat=.022,sway=.030,short=.035,front=.050)),
     hoodie=dict(lie=dict(keep=.25,slope=.05,level=.3),pattern=lambda:top_pattern(dict(HOODIE)),fabs=lambda pt:[RB if p.part==RIB else HD if p.name.startswith('hood') else SW for p in pt.panels],gap=lambda pt:[.0045 if p.part==RIB else .0055 if p.name.startswith('hood') else .0035 for p in pt.panels],sim=dict(thick=.0052,hang=1.2),cut=top_cut(HOODIE,[(.872,.282),(.95,.266),(1.10,.231),(1.216,.260)],tip=.192,sleeve=.88,cuff=.90,rib=1.04,neck=1.,sway=.044)))
-MAKERS={k:globals()['make_'+k] for k in 'sneakers jeans chinos shorts sweatshirt tee singlet turtleneck shirt hoodie minidress gown'.split()}   # from the inside out
+MAKERS={k:globals()['make_'+k] for k in 'sneakers pumps flats jeans chinos shorts sweatshirt tee singlet turtleneck shirt hoodie minidress gown'.split()}   # from the inside out
 
 # ====================================================================== fabric tiles: RG tangent normal, B height, A yarn colour variation (denim: white weft showing)
 TS=512
