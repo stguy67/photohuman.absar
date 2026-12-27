@@ -9,6 +9,7 @@ import { jobOf, match, settle } from './hairmatch.js';
 import { uniformsOf, DEFAULTS, beardGreys } from '../hair/hair.js';
 import { SCALP } from '../hair/styles.js';
 import { hairline } from '../hair/groom.js';
+import { W as MW, H as MH, placeOf, turnOf, heightOf, encode } from '../hair/beardmap.js';
 import { readGlasses } from '../readglasses.js';
 import { lobesIn, readEarrings } from '../readearrings.js';
 import { rimOf, lumpOf, flowOf, roundOf, peakOf, tiedOf, bareOf } from './worn.js';
@@ -87,6 +88,19 @@ function beardOf(p, sk, D) {
   const { n, L, T, id, nT, R, M, c } = p, Z = ZONES.map(() => ({ r: [], d: [], sat: [], i: [] })), chroma = (i) => (c[0][i] - c[2][i]) / (c[0][i] + c[2][i] + .003), sc = (sk.rgb[0] - sk.rgb[2]) / (sk.rgb[0] + sk.rgb[2] + .003);
   for (let i = 0; i < n; i++) { if (id[i] < 0 || id[i] >= nT || R[i] & 79 || p.out[i] || M.clothes[i] > .3 || M.other[i] > .4 || M.hair[i] > .25) continue; if (p.N[i * 3 + 2] > -.12 && p.N[i * 3 + 2] < .12) continue; const z = zoneOf(T[i * 3], T[i * 3 + 1], T[i * 3 + 2]); if (z < 0) continue; const o = Z[z]; o.r.push(L[i] / sk.pred(i)); o.d.push(D[i]); o.sat.push(chroma(i) - sc); o.i.push(i); }
   const o = {}; ZONES.forEach((k, j) => { const z = Z[j]; o[k] = z.r.length < 25 ? null : { n: z.r.length, r: med(z.r), dark: q_(z.r, .2), light: q_(z.r, .85), d: med(z.d), sat: med(z.sat), hair: z.i.reduce((s, i) => s + M.hair[i], 0) / z.i.length, rgb: [0, 1, 2].map(k => med(z.i.map(i => c[k][i]))), at: z.i }; }); return o;
+}
+/** How much of the skin the beard hides at every place of beardmap.js: 0..1, NaN where the photo does not show it. Hair is darker than the bare cheek above it and full of fine streaks; shade below nose, lip and chin is dark but smooth, and stays out.
+ *  Both sides are read, and hair that only one of them shows counts for little: hard light from the side makes most of that. `pale`: white hair counts as well. null if hair and skin are too much alike in brightness. */
+export function beardMap(p, sk, D, pale = false) {
+  const { n, L, T, N, id, nT, R, M, c } = p, C = MW * MH, r = new Float32Array(C), d = new Float32Array(C), w = new Float32Array(C), k = new Float32Array(C), at = [0, 0], fd = clamp(p.res / 1800, .4, 1) ** .4, tint = i => (c[0][i] - c[2][i]) / (c[0][i] + c[2][i] + .003), t0 = (sk.rgb[0] - sk.rgb[2]) / (sk.rgb[0] + sk.rgb[2] + .003);
+  for (let i = 0; i < n; i++) { if (id[i] < 0 || id[i] >= nT || p.out[i] || R[i] & 79 || abs(N[i * 3 + 2]) < .25 || M.other[i] > .4 || M.clothes[i] > .3 || T[i * 3 + 2] < .02) continue; const [u, v] = placeOf(T[i * 3], T[i * 3 + 1], T[i * 3 + 2], at), a = round(u), b = round(v); if (a < 0 || b < 0 || a >= MW || b >= MH || M.hair[i] > .5 && abs(turnOf(a)) > 38) continue; const m = b * MW + a, q = L[i] / sk.pred(i); k[m]++; r[m] += q; d[m] += D[i]; w[m] += ss(.85, 1.15, q) * ss(-.1, -.2, tint(i) - t0); }
+  const o = new Float32Array(C).fill(NaN), ref = [0, 0]; for (let m = 0; m < C; m++) if (k[m]) { r[m] /= k[m]; d[m] /= k[m] * fd; w[m] /= k[m]; } else r[m] = NaN;
+  for (const s of [0, 1]) { const v = []; for (let a = 0; a < MW; a++) { const t = turnOf(a) * (s ? 1 : -1); if (t > 20 && t < 48) for (let b = 34; b < 45; b++) { const m = b * MW + a; if (k[m] && d[m] < .12) v.push(r[m]); } } ref[s] = v.length > 8 ? clamp(q_(v, .6), .1, 1.4) : 0; }
+  const top = max(...ref) || 1, dim = ref.map(x => x < .45 * top); ref.forEach((x, s) => { if (dim[s]) ref[s] = top; }); // one half of the face in the dark says nothing: the other one stands for both
+  const side = a => { const t = ss(-14, 14, turnOf(a)); return ref[0] * (1 - t) + ref[1] * t; }, dark = []; for (let m = 0; m < C; m++) if (k[m] && d[m] > .14 && !dim[m % MW > 30 ? 1 : 0]) dark.push(r[m] / side(m % MW)); const lo = dark.length > 30 ? clamp(q_(dark, .12), .02, .4) : 1; if (lo > .39) return null;
+  for (let m = 0; m < C; m++) if (k[m]) { const x = r[m] / side(m % MW), h = max(ss(.07, .16, d[m]), ss(.34, .2, x)), v = clamp((.94 - x) / (.92 - lo), 0, 1) * h; o[m] = dim[m % MW > 30 ? 1 : 0] ? NaN : max(v * ss(.06, .2, v), pale ? w[m] * ss(.07, .16, d[m]) : 0); }
+  for (let a = 0; a < MW; a++) { if (abs(turnOf(a)) < 24) for (let b = 32; b < 37; b++) { const m = b * MW + a; if (!(o[m] < o[m - MW])) o[m] = o[m - MW]; } /* right under the nose: never more than below, or nostrils would be hair */ if (abs(turnOf(a)) < 20) { let b = 14; while (b < 24 && o[b * MW + a] === o[b * MW + a]) b++; if (b < 24) o[b * MW + a] = o[(b - 1) * MW + a]; b = 32; while (b > 24 && o[b * MW + a] === o[b * MW + a]) b--; if (b > 24) o[b * MW + a] = o[(b + 1) * MW + a]; } } // and up to the lips
+  return o.map((v, m) => { const a = MW - 1 - m % MW, b = m / MW | 0; if (v !== v) return o[b * MW + a]; let q = NaN; for (let y = max(0, b - 1); y <= min(MH - 1, b + 1); y++) for (let x = max(0, a - 1); x <= min(MW - 1, a + 1); x++) { const e = o[y * MW + x]; if (!(q >= e)) q = e === e ? e : q; } return q === q ? min(v, 1.2 * q + .05) : v; });
 }
 /** How far the lower edge of the face reaches below the fitted chin (metres): a beard's length below the chin. */
 function chinDrop(p) {
@@ -212,6 +226,8 @@ export function guessLook(photo, fit, masks, skin, rig, p = patchOf(photo, fit, 
         for (const n in H_) { if (H_[n] != null) out.beard[n + 'Density'] = r2(clamp(H_[n] / all_, .25, 1.5)); } if (grey >= .1) Object.assign(out.beard, beardGreys(Object.fromEntries(Object.entries(G_).filter(e => e[1] != null)))); }
       // dark hair with skin showing through is thin, not pale or grey: grey hair would be brighter than skin somewhere
       const Q = X.beardQ; if (base >= .8 && out.hair.grey < .2 && Q[0] < .12 && Q[3] > .42 && Q[5] < 1.2) Object.assign(out.beard, { shade: 0, grey: 0, moustacheGrey: null, chinGrey: null, cheekGrey: null, jawGrey: null, redness: out.hair.redness, length: r2(out.beard.length * .8), density: r2(clamp(1.45 * (1 - ['chin', 'jaw', 'stache'].reduce((t, n) => t + min(1, z[n]?.r ?? 1), 0) / 3), .35, 1)) }); { const v = Object.values(X.hide).filter(x => x != null), cov = v.length ? v.reduce((a, b) => a + b, 0) / v.length : 1; if (out.beard.patchy = r2(.9 * ss(.72, .5, cov) * ss(.6, .8, out.hair.melanin) * (1 - ss(.3, .6, out.beard.grey)))) out.beard.density = r2(min(1.1, (out.beard.density ?? 1) * (1 + .3 * out.beard.patchy))); } }
+    // where it grows, place by place; an evenly grey beard is about as bright as the skin, so there the zones above have to do
+    { const g = out.beard.grey || 0, map = (g < .25 || X.greyBeard?.patch >= X.greyBeard?.even) && beardMap(p, sk, D, g >= .1); if (map) { X.thinJaw = false; out.beard.map = encode(out.beard.style, map); for (const n of ['moustache', 'chin', 'jaw', 'cheek']) delete out.beard[n + 'Density']; Object.assign(out.beard, { density: 1, patchy: 0 }); const k = X.kinds?.indexOf(max(...X.kinds)); if (k < 2) out.beard.curl = .28; } } /* smooth hair, smoother beard */
     if (X.thinJaw) { const b = out.beard; b.jawDensity = r2(min(.6, b.jawDensity ?? 1)); b.cheekDensity = r2(min(.35, b.cheekDensity ?? 1)); b.chinDensity = r2(max(.95, b.chinDensity ?? 1)); b.patchy = r2(max(.5, b.patchy || 0)); }
   }
   // dark hair shaved this morning: a grey shade on the upper lip and under the lower one, painted by skin.js
