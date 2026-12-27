@@ -19,7 +19,7 @@ const sign = t => { let a = 0x9E3779B9, b = 0x41C6CE57; for (let i = 0; i < t.le
 const pc = v => `${Math.max(0, Math.round(v))}%`;
 
 export function createLikeness({ engine: E, store: S, app, el }) {
-  const P = E.people, box = h('div.lbody'), said = h('p.quiet', { role: 'status', 'aria-live': 'polite' }), failed = new Map(); let run = null, shown = ''; el.append(box, said);
+  const P = E.people, box = h('div.lbody', { tabIndex: -1 }), said = h('p.quiet', { role: 'status', 'aria-live': 'polite' }), failed = new Map(); let run = null, shown = ''; el.append(box, said);
   const input = h('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, id: 'likenessphoto', 'aria-label': 'Photo', onchange: () => { const f = input.files[0], e = mine(); input.value = ''; if (f && e) start(e, { file: f }); } }); el.append(input);
   const mine = () => P.list.find(x => x.local && x.id === P.current?.id);
   /** Sign of everything the number depends on. Body and clothes are not judged, so changing them leaves it as it is. */
@@ -60,9 +60,11 @@ export function createLikeness({ engine: E, store: S, app, el }) {
     if (x) return [result(x, !now), ...(x.rough ? [note('The light in this photo is hard to copy, so take the number with care.')] : []), ...(now ? [] : [...(photo ? [] : [note(AGAIN)]), again])];
     return photo ? [note('Starts in a moment.')] : [note(AGAIN), again];
   }
+  /** Whoever pressed a button that goes away finds the keyboard on what comes instead. */
+  function put(L) { const f = box.contains(document.activeElement); box.replaceChildren(...L); if (f) (box.querySelector('button') || box).focus({ preventScroll: true }); }
   function draw() {
-    const on = app.saved.likeness; if (run && on) { const k = 'run' + run.id; if (shown !== k) { shown = k; box.replaceChildren(...view(mine())); } return run.show(); }
-    const e = on && mine(), key = e && look(), now = e && (e.likeness || []).find(x => x.look === key), f = e && failed.get(e.id), bad = f && f.look === key && !now ? f : null, k = !on ? '' : JSON.stringify([e?.id, key, now, bad?.code, e?.likeness?.length, !!(e && P.photo(e.id)), P.list.some(x => x.local)]); if (k === shown) return; shown = k; box.replaceChildren(...(on ? view(e, now, bad) : []));
+    const on = app.saved.likeness; if (run && on) { if (!run.show) { shown = 'run'; put(view(mine())); } return run.show?.(); }
+    const e = on && mine(), key = e && look(), now = e && (e.likeness || []).find(x => x.look === key), f = e && failed.get(e.id), bad = f && !now && (f.look === key || !e.likeness?.length) ? f : null, k = !on ? '' : JSON.stringify([e?.id, key, now, bad?.code, e?.likeness?.length, !!(e && P.photo(e.id)), P.list.some(x => x.local)]); if (k === shown) return; shown = k; put(on ? view(e, now, bad) : []);
   }
   return {
     /** Called often while the People tab is open: shows what there is, and measures somebody new on its own when nothing else is going on. */
