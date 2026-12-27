@@ -10,10 +10,10 @@
 - **Whole people.** Skin with light scattering under the surface, eyes with a refracting cornea, hair grown strand by strand, and clothes that swing and fold when they move. Everyone has their own build, with height in feet and inches.
 - **More people behind one button.** Random brings in one of fourteen more invented people, each with their own face, skin, build, hair and clothes.
 - **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it in one of eight voices, with matching lips.
-- **Tattoos.** Eight drawings or your own picture, dragged over the bare skin, with size, turn, ink and strength (Look → Skin). Your picture stays on the device.
-- **Change everything.** Face, body, skin, eyes, 20 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
+- **Tattoos.** Eight drawings or your own picture, dragged over the bare skin, with size, turn, ink and strength (Look → Skin). Your picture stays on the device. The face of people made from a photo stays free.
+- **Change everything.** Face, body, skin, eyes, 20 hair styles, glasses, earrings, clothes from hoodie to singlet, shorts and high heels (two dresses for the made-up people), and ten places to stand in, each with its own light.
 - **Render photo.** A frame over the live view shows exactly what will be in the picture. Then it averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
-- **Save as 3D model.** Anybody on screen can be saved as one `.glb` file with a skeleton and the 52 ARKit face shapes, for Blender, Godot, three.js and other programs that read glTF 2.0. It is in the "More" menu.
+- **Save as 3D model.** Anybody on screen can be saved as one `.glb` file with a skeleton and the 52 ARKit face shapes, for Blender, Godot, three.js and other programs that read glTF 2.0. It is in the "More" menu. A small [Blender add-on](tools/blender/README.md) brings back the glow of the skin and, if you like, every single hair, the light and the camera.
 
 | From a photo | Everyone has their own build |
 |---|---|
@@ -45,7 +45,7 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 
 ## Put it online
 
-`.github/workflows/pages.yml` puts the app on GitHub Pages after every change to `main`. It needs one setting, once: **Settings → Pages → Source: GitHub Actions**. Any other static host works too: copy `index.html`, `LICENSE`, `assets`, `css`, `src`, `vendor` and `docs`.
+`.github/workflows/pages.yml` puts the app on GitHub Pages after every change to `main`. It needs one setting, once: **Settings → Pages → Source: GitHub Actions**. Any other static host works too: copy `index.html`, `LICENSE`, `assets`, `css`, `src`, `vendor`, `docs` and `tools/blender`.
 
 ## People from photos
 
