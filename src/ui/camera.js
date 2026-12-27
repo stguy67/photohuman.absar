@@ -10,9 +10,11 @@ export class CameraRig {
   }
   on(f) { this.listeners.push(f); } _emit() { for (const f of this.listeners) f(); }
   eyeY() { const y = this.e.human?.eyes; return y ? (y[0][1] + y[1][1]) / 2 : 1.604; }
+  /** Where the floor is: below 0 for somebody in shoes with a heel. */
+  floor() { return -(this.e.human?.drop || 0); }
   /** Extra room above the head for hair that stands up, in metres. */
   tall() { const P = this.e.params.hair; return ({ afro: .045, curls: .035, bigcurls: .045, bun: .035, highpony: .045 }[String(P?.style).toLowerCase()] || 0) * clamp(.5 + (P?.length ?? 1) * .5, .5, 1.6); }
-  viewPose(v) { const E = this.eyeY(); if (v === 'body') { const top = E + .135; return { f: [0, top * .5, 0], span: top * 1.13 }; } if (v === 'chest') return { f: [0, E - .165, .03], span: .8 }; const tall = this.tall(); return { f: [0, E - .04 + tall * .42, .05], span: .39 + tall }; } // room for tall hair
+  viewPose(v) { const E = this.eyeY(); if (v === 'body') { const top = E + .135, low = this.floor(); return { f: [0, (top + low) * .5, 0], span: (top - low) * 1.13 }; } if (v === 'chest') return { f: [0, E - .165, .03], span: .8 }; const tall = this.tall(); return { f: [0, E - .04 + tall * .42, .05], span: .39 + tall }; } // room for tall hair
   /** Moves to 'face', 'chest' or 'body'. Asking for the present view again turns the person to the front. */
   setView(v, { instant = false, front = false } = {}) {
     const again = this.view === v && !this.tween, p = this.viewPose(v), g = this.goal; const yaw = front || again || Math.abs(wrap(g.yaw)) > 75 ? 0 : g.yaw; const t = { ...p, yaw, pitch: v === 'body' ? clamp(g.pitch, -4, 8) : front || again ? 1.5 : clamp(g.pitch, -8, 14), fov: g.fov }; this.view = v; this.sharp = null; this.go(t, instant ? 0 : .95); this._emit();
@@ -28,7 +30,7 @@ export class CameraRig {
   /** How far a pose may look up: the camera stays 2 cm above the floor. Looking at the very soles it has to look down a little. */
   _low(g) { return Math.max(PITCH[0], Math.asin(clamp(((this.e.ground?.y || 0) + .02 - g.f[1]) / (this.reach * g.span), -1, 1)) / D); }
   /** Limits: the focus stays on the person, and more so the wider the view; the camera stays above the floor. */
-  _limit(g) { const E = this.eyeY(), top = E + .13, s = g.span = clamp(g.span, ...SPAN); g.pitch = clamp(g.pitch, this._low(g), PITCH[1]); const mid = top / 2, k = clamp(s / (top * 1.1)); g.f[1] = clamp(g.f[1], lerp(.03, mid, k * k), lerp(top - .01, mid, k * k)); const x = lerp(.55, .05, clamp(s / 1.6)); g.f[0] = clamp(g.f[0], -x, x); g.f[2] = clamp(g.f[2], -.2, .24); }
+  _limit(g) { const E = this.eyeY(), top = E + .13, low = this.floor(), s = g.span = clamp(g.span, ...SPAN); g.pitch = clamp(g.pitch, this._low(g), PITCH[1]); const mid = (top + low) / 2, k = clamp(s / ((top - low) * 1.1)); g.f[1] = clamp(g.f[1], lerp(low + .03, mid, k * k), lerp(top - .01, mid, k * k)); const x = lerp(.55, .05, clamp(s / 1.6)); g.f[0] = clamp(g.f[0], -x, x); g.f[2] = clamp(g.f[2], -.2, .24); }
   /** Distance from the focus along the view direction at which the camera is safely outside the head and body. */
   _clear(f, d) {
     const E = this.eyeY(); let t = 0; for (const [c, r] of [[[0, E + .005, .01], [.145, .185, .175]], [[0, E - .26, .02], [.17, .2, .19]], [[0, E - .62, .01], [.33, .4, .24]], [[0, E * .3, 0], [.3, E * .34, .22]]]) {

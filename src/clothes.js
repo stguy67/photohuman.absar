@@ -6,15 +6,17 @@ import { Cloth } from './cloth/cloth.js';
 
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, lin = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
 const COLORS = { 'Off-white': '#e6e5e0', White: '#f1f1ee', Olive: '#7b846a', Sand: '#c3ae8d', 'Heather gray': '#a3a4a3', Charcoal: '#3a3c3f', Black: '#1b1b1d', Navy: '#28324a', 'Dusty blue': '#7d92a8', Burgundy: '#5e2430', Rust: '#a4583a', Mustard: '#bd8f3c', 'Forest green': '#2f4a3a', Blush: '#d3a9a0' };
-const BOTTOM_COLORS = { 'Dark indigo': '#222c43', 'Mid blue': '#5a7290', 'Light wash': '#93a6b8', 'Washed black': '#33353a', Khaki: '#a28d6d', Stone: '#c4b8a2', 'Olive drab': '#5f6048', Navy: '#28303f' };
+const BOTTOM_COLORS = { 'Dark indigo': '#222c43', 'Mid blue': '#5a7290', 'Light wash': '#93a6b8', 'Washed black': '#33353a', Khaki: '#a28d6d', Stone: '#c4b8a2', 'Olive drab': '#5f6048', Navy: '#28303f', Black: '#1b1b1d' };
 const SHOE_COLORS = { White: '#eeeeea', Black: '#1d1d1f', Grey: '#8d9092', Navy: '#2a3550', Tan: '#a57c52', Olive: '#6d7257' };
 /** Fabric: tile, relief strength, roughness, sheen, parallax depth (m), yarn variation, garment wash, second-colour amount. */
 const FAB = {
   heavy: { tile: 'jersey', relief: .8, rough: .82, sheen: .16, depth: 0, yarn: .14, wash: .06 }, rib: { tile: 'rib', relief: 1.6, rough: .82, sheen: .16, depth: .0015, yarn: .10, wash: .06, scale: .85 },
+  satin: { tile: 'jersey', relief: .3, rough: .66, sheen: .08, depth: 0, yarn: .02, wash: .01, scale: 2.2 },
   jersey: { tile: 'jersey', relief: .6, rough: .78, sheen: .09, depth: 0, yarn: .11, wash: .05, scale: 1.35 }, finerib: { tile: 'rib', relief: .7, rough: .78, sheen: .09, depth: .0005, yarn: .08, wash: .05, scale: 1.6 },
   wool: { tile: 'wool', relief: .85, rough: .88, sheen: .30, depth: .0004, yarn: .22, wash: .05 }, woolrib: { tile: 'rib', relief: .95, rough: .88, sheen: .30, depth: .0009, yarn: .18, wash: .05, scale: .85 },
+  sport: { tile: 'jersey', relief: .35, rough: .6, sheen: .05, depth: 0, yarn: .04, wash: .02, scale: 1.9 }, shell: { tile: 'poplin', relief: .3, rough: .52, sheen: .03, depth: 0, yarn: .03, wash: .03, scale: 1.3 },
   poplin: { tile: 'poplin', relief: .5, rough: .62, sheen: .04, depth: 0, yarn: .07, wash: .05 }, collar: { tile: 'poplin', relief: .5, rough: .6, sheen: .04, depth: 0, yarn: .07, wash: .05 }, button: { tile: 'leather', relief: 0, rough: .28, sheen: 0, depth: 0, yarn: 0, wash: 0 }, denim: { tile: 'denim', relief: .8, rough: .8, sheen: .05, depth: 0, yarn: 0, wash: .24, weft: 1 }, twill: { tile: 'twill', relief: .6, rough: .72, sheen: .05, depth: 0, yarn: .10, wash: .14 },
-  fleece: { tile: 'fleece', relief: .7, rough: .9, sheen: .3, depth: 0, yarn: .2, wash: .1 }, leather: { tile: 'leather', relief: .5, rough: .5, sheen: 0, depth: 0, yarn: .1, wash: .04 }, rubber: { tile: 'leather', relief: .12, rough: .55, sheen: 0, depth: 0, yarn: .02, wash: .05, scale: .3 }, lace: { tile: 'poplin', relief: .9, rough: .75, sheen: .1, depth: 0, yarn: .1, wash: 0, scale: .5 }, mesh: { tile: 'poplin', relief: 1, rough: .82, sheen: .12, depth: 0, yarn: .12, wash: .04, scale: .42 }, suede: { tile: 'fleece', relief: .55, rough: .86, sheen: .14, depth: 0, yarn: .22, wash: .12, scale: .7 }, metal: { tile: 'leather', relief: 0, rough: .32, sheen: 0, depth: 0, yarn: 0, wash: 0 },
+  nappa: { tile: 'leather', relief: .28, rough: .34, sheen: 0, depth: 0, yarn: .05, wash: .02 }, fleece: { tile: 'fleece', relief: .7, rough: .9, sheen: .3, depth: 0, yarn: .2, wash: .1 }, leather: { tile: 'leather', relief: .5, rough: .5, sheen: 0, depth: 0, yarn: .1, wash: .04 }, rubber: { tile: 'leather', relief: .12, rough: .55, sheen: 0, depth: 0, yarn: .02, wash: .05, scale: .3 }, lace: { tile: 'poplin', relief: .9, rough: .75, sheen: .1, depth: 0, yarn: .1, wash: 0, scale: .5 }, mesh: { tile: 'poplin', relief: 1, rough: .82, sheen: .12, depth: 0, yarn: .12, wash: .04, scale: .42 }, suede: { tile: 'fleece', relief: .55, rough: .86, sheen: .14, depth: 0, yarn: .22, wash: .12, scale: .7 }, metal: { tile: 'leather', relief: 0, rough: .32, sheen: 0, depth: 0, yarn: 0, wash: 0 },
 };
 /** Shading between the yarns darkens a fabric; this gives back the average, so cloth ends up as light as its swatch. */
 const GAIN = { jersey: 1.1, rib: 1.2, wool: 1.12, denim: 1.08, twill: 1.03, leather: 1.03, poplin: 1.02, fleece: 1.04 };
@@ -28,9 +30,16 @@ export const GARMENTS = {
   turtleneck: { kind: 'top', label: 'Turtleneck', slots: ['wool', 'woolrib'], stitch: 0, fuzz: .0016, cling: 1 },
   shirt: { kind: 'top', label: 'Shirt', slots: ['poplin', 'poplin', 'collar', { fab: 'button', color: '#e8e4da' }], stitch: .8 },
   tee: { kind: 'top', label: 'T-shirt', slots: ['jersey', 'finerib'], stitch: .5, fuzz: .0005 },
+  singlet: { kind: 'top', label: 'Singlet', slots: ['sport'], stitch: .4, sleeveless: true },
+  // a dress is a top without trousers under it; `tight`: follows the skin instead of hanging from the bust; `cast`: only for the invented people, not for those from photos
+  minidress: { kind: 'top', label: 'Mini dress', slots: ['satin'], stitch: 0, dress: true, tight: true, sleeveless: true, cast: true },
+  gown: { kind: 'top', label: 'Gown', slots: ['satin'], stitch: 0, dress: true, tight: true, sleeveless: true, cast: true },
   jeans: { kind: 'bottom', label: 'Jeans', slots: ['denim', 'denim'], thread: '#b98a52', stitch: .9 },
   chinos: { kind: 'bottom', label: 'Chinos', slots: ['twill', 'twill'], stitch: .5 },
+  shorts: { kind: 'bottom', label: 'Shorts', slots: ['shell', 'shell'], stitch: .4 },
   sneakers: { kind: 'shoes', label: 'Sneakers', slots: ['leather', { fab: 'mesh', mix: .12, to: '#8b8f90' }, { fab: 'rubber', color: '#e6e3da' }, { fab: 'lace', color: '#eeede8' }, { fab: 'leather', mix: .6, to: '#59635f' }, { fab: 'rubber', color: '#b9ab94' }, { fab: 'finerib', color: '#d5d5d1' }, { fab: 'metal', color: '#8f9092' }, { fab: 'suede', dim: .7, mix: .1, to: '#7e8183' }], threadMix: [.4, '#8a8a84'], stitch: .8 },
+  flats: { kind: 'shoes', label: 'Flats', heel: true, snug: true, slots: ['nappa', { fab: 'leather', color: '#c9ab8c' }, { fab: 'rubber', color: '#2b2523' }, { fab: 'rubber', color: '#2b2523' }, { fab: 'rubber', color: '#1d1b1b' }], stitch: .5 },
+  pumps: { kind: 'shoes', label: 'High heels', heel: true, snug: true, slots: ['nappa', { fab: 'leather', color: '#c9ab8c' }, { fab: 'rubber', color: '#2b2523' }, 'nappa', { fab: 'rubber', color: '#1d1b1b' }], stitch: .5 },
 };
 /** Fabric tiles a garment needs as it was made; loose fibres are cut from the fleece. */
 const tilesOf = d => [...new Set(d.slots.map(s => FAB[s.fab || s].tile).concat(d.fuzz ? 'fleece' : []))];
@@ -42,7 +51,7 @@ export const toHex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.mi
 export async function create(engine) {
   const { gl, human } = engine, base = engine.base + 'garments/', index = await download(base + 'index.json', r => r.json()), cache = new Map(); let worn = [], masks = [null, null], loose = 0, wantKey = '', job = Promise.resolve(), failed = 0;
   engine.addDefaults({ clothes: { top: 'sweatshirt', topColor: COLORS['Off-white'], fabric: 'auto', bottom: 'jeans', bottomColor: BOTTOM_COLORS['Dark indigo'], shoes: 'sneakers', shoeColor: SHOE_COLORS.White, moving: true } });
-  const motion = human.cloth = new Cloth(engine), tiles = loadTiles(engine); const offered = k => index[k] && GARMENTS[k]; let local = false; const cut = () => { const f = engine.params.clothes.fabric; return FABRICS[f] ? FAB[f].tile : null; } /* tile of the cloth the visitor has chosen for the top */, dressed = () => local || engine.people?.current?.local === true, pick = (kind, id) => id === 'none' && !(kind !== 'shoes' && dressed()) ? null : offered(id) && GARMENTS[id].kind === kind ? id : Object.keys(GARMENTS).find(k => offered(k) && GARMENTS[k].kind === kind) || null;
+  const motion = human.cloth = new Cloth(engine), tiles = loadTiles(engine); const offered = k => index[k] && GARMENTS[k]; let local = false; const cut = () => { const f = engine.params.clothes.fabric; return FABRICS[f] ? FAB[f].tile : null; } /* tile of the cloth the visitor has chosen for the top */, dressed = () => local || engine.people?.current?.local === true, castOnly = id => !!GARMENTS[id]?.cast && dressed(), pick = (kind, id) => id === 'none' && !(kind !== 'shoes' && dressed()) ? null : offered(id) && GARMENTS[id].kind === kind && !castOnly(id) ? id : Object.keys(GARMENTS).find(k => offered(k) && GARMENTS[k].kind === kind) || null;
 
   function load(id) {
     if (!cache.has(id)) cache.set(id, (async () => {
@@ -54,9 +63,11 @@ export async function create(engine) {
       buf_(Uint32Array.from(a.rGeo), 0, 1, gl.UNSIGNED_INT, true); buf_(a.rUV, 1, 2, gl.FLOAT); buf_(Uint32Array.from(a.rTan), 2, 1, gl.UNSIGNED_INT, true); buf_(a.rAng, 3, 2, gl.FLOAT); buf_(a.rSeam, 4, 2, gl.FLOAT); buf_(a.rInfo, 5, 2, gl.UNSIGNED_BYTE, true);
       const eb = gl.createBuffer(); bufs.push(eb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint32Array.from(a.idx), gl.DYNAMIC_DRAW); gl.bindVertexArray(null);
       const hid = new Uint8Array(human.nBody); for (let i = 0; i < hid.length; i++) hid[i] = a.hidden[i >> 3] >> (i & 7) & 1;
-      return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, hidden: hid, idx: a.idx, vao, bufs, count: a.idx.length, size: m.size, fold, afterShape: fit };
+      return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, rim: GARMENTS[id].sleeveless && rim(a, n), hidden: hid, idx: a.idx, vao, bufs, count: a.idx.length, size: m.size, fold, afterShape: fit };
     })().catch(e => { cache.delete(id); throw e; })); return cache.get(id);
   }
+  /** Which vertices lie on a finished edge. */
+  const rim = (a, n) => { const o = new Uint8Array(n); a.rGeo.forEach((g, i) => { if (a.rInfo[i * 2 + 1] === 3 && Math.abs(a.rSeam[i * 2]) < .002) o[g] = 1; }); return o; };
   /** Frees what has not been worn for longest, except the last few pieces. */
   function tidy() {
     for (const { id } of worn) { const p = cache.get(id); cache.delete(id); if (p) cache.set(id, p); } const off = [...cache.keys()].filter(id => !worn.some(g => g.id === id));
@@ -68,17 +79,21 @@ export async function create(engine) {
     const key = ids.join(); if (key === wantKey) return job; wantKey = key; const turn = ++turns; /* only the latest change goes on: an earlier one for the same clothes may hold pieces that have been freed since */ return job = (async () => {
       const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); return worn.find(g => g.def.kind === GARMENTS[id].kind); /* nobody undresses for clothes that did not arrive */ })))).filter(Boolean); if (turn === turns && worn.length && set.length === worn.length && set.every((g, i) => g === worn[i])) return; if (cut()) await tiles.load([cut()]).catch(() => { }); if (turn !== turns) return job;
       while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (turn !== turns) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); for (let i = 0; i < hid.length; i++) hid[i] |= g.hidden[i]; }
-      masks = set.length ? open(hid, set.find(g => g.def.kind === 'top')) : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); tint(true); tidy(); engine.reset = true;
+      const long = set.find(g => g.def.dress), shod = set.find(g => g.def.kind === 'shoes'); if (long) for (let i = human.nHead; i < hid.length; i++) { const y = human.template[i * 3 + 1]; if (y < Math.min(long.meta.hem + .16, .7)) hid[i] = shod ? shod.hidden[i] : 0; else if (y < 1 && !arm(i)) hid[i] = 1; }   // one looks in under the skirt, but nothing is drawn above the thighs; in shoes with a heel it hangs higher above the feet
+      masks = set.length ? open(hid, set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')) : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); tint(true); tidy(); engine.reset = true;
     })().catch(e => { failed = performance.now(); console.warn('clothes: ' + e.message); });
   }
   /** Hides the skin under the clothes, and the trousers under the top; less of both at the edges while the top can move. */
   function cover(force) { const m = +(motion.on || !motion.stiff); if (!force && m === loose) return; loose = m; self.mask = masks[m]; human.setHidden(self.mask); trim(worn); }
-  /** The two masks of hidden skin. For a top that only follows the skeleton: also the armpits down to the sleeve, where skin would come through when the arms go up. For one that moves: skin under the edges of sleeves and hem stays, a few centimetres deep, more on the arms, because it uncovers them. Not round the neck, and single gaps in the armpit are closed. */
-  function open(hid, top) {
-    const R = human.a.ring, seen = new Uint8Array(hid.length), { skinIdx: J, skinWgt: V } = human.a, arm = (i, I = J, W = V) => { let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (I[k] > 8 && I[k] < 12 || I[k] > 12) w += W[k]; return w > 127; }, deep = i => arm(i) ? 9 : human.template[i * 3 + 1] < 1.38 ? 4 : 0; let edge = [];
+  const arm = (i, I = human.a.skinIdx, W = human.a.skinWgt) => { let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (I[k] > 8 && I[k] < 12 || I[k] > 12) w += W[k]; return w > 127; };
+  /** The two masks of hidden skin. For a top that only follows the skeleton: also the armpits down to the sleeve, where skin would come through when the arms go up. For one that moves: skin under the edges of sleeves and hem stays, a few centimetres deep, more on the arms, because it uncovers them. Not round the neck, and single gaps in the armpit are closed. Nor in shoes, nor under the trousers, which do not move: the thighs would come through the inner seam of shorts. */
+  function open(hid, top, low) {
+    const R = human.a.ring, seen = new Uint8Array(hid.length), deep = i => low?.hidden[i] || top?.def.dress ? 0 : arm(i) ? 9 : human.template[i * 3 + 1] < 1.38 && human.template[i * 3 + 1] > .3 ? 4 : 0; let edge = [];
     for (let i = human.nHead; i < hid.length; i++) if (!hid[i] && !seen[i]) { const L = [i]; seen[i] = 1; for (let q = 0; q < L.length; q++) for (let k = 0; k < 8; k++) { const j = R[L[q] * 8 + k]; if (j >= human.nHead && !hid[j] && !seen[j]) { seen[j] = 1; L.push(j); } } if (L.length > 300) edge.push(...L); else if (Math.abs(human.template[i * 3]) > .1) for (const j of L) hid[j] = 1; }
     const o = hid.slice(); for (let r = 0; r < 9; r++) { const next = []; for (const i of edge) for (let k = 0; k < 8; k++) { const j = R[i * 8 + k]; if (o[j] && r < deep(j)) { o[j] = 0; next.push(j); } } edge = next; }
-    if (top) { let cuff = 9; for (let i = 0; i < top.n; i++) if (arm(i, top.skinIdx, top.skinWgt)) cuff = Math.min(cuff, top.base[i * 3 + 1]); cuff = Math.max(cuff + .055, 1.2); for (let i = human.nHead; i < hid.length; i++) if (Math.abs(human.template[i * 3]) > .12 && human.template[i * 3 + 1] > cuff) hid[i] = 1; } return [hid, o];
+    if (top?.def.sleeveless) {   // one looks in at the edges round arms, neck and back: 4.5 cm of skin stay under them. The cloth lies on it there and moves with it
+      const L = [], P = human.template, b = top.base; top.rim.forEach((v, i) => { if (v && b[i * 3 + 1] > 1.05) L.push(i * 3); }); for (let i = human.nHead; i < hid.length; i++) if (hid[i] && P[i * 3 + 1] > 1.04) for (const j of L) if ((P[i * 3] - b[j]) ** 2 + (P[i * 3 + 1] - b[j + 1]) ** 2 + (P[i * 3 + 2] - b[j + 2]) ** 2 < .045 ** 2) { hid[i] = o[i] = 0; break; }
+    } else if (top) { let cuff = 9; for (let i = 0; i < top.n; i++) if (arm(i, top.skinIdx, top.skinWgt)) cuff = Math.min(cuff, top.base[i * 3 + 1]); cuff = Math.max(cuff + .055, 1.2); for (let i = human.nHead; i < hid.length; i++) if (Math.abs(human.template[i * 3]) > .12 && human.template[i * 3 + 1] > cuff) hid[i] = 1; } return [hid, o];
   }
   /** Leaves out triangles that another garment covers completely: trousers under a top, shoes inside the trouser legs. */
   function trim(set) {
@@ -111,7 +126,7 @@ export async function create(engine) {
   function fit(h, g) {
     const { rest } = h, n = g.n, o = g.off * 3, B = g.bindIdx, W = g.bindWgt, b0 = g.now ||= g.base.slice(), A = g.ctl ||= [controls(g, .06), controls(g, .03)], D = g._d ||= new Float32Array(n * 3), E = g._e ||= new Float32Array(n * 3), M = g._m ||= new Float32Array(n * 3), P = g._p ||= new Float32Array(n);
     const fig = g.turn ? Math.min(1, Math.max(-1, h.sliders.body.figure || 0)) : 0; if (g.turn && g.fig !== fig) { g.fig = fig; for (let i = 0; i < n * 3; i++) b0[i] = g.base[i] + fig * g.turn[i]; }
-    const carry = fig > 0 ? g.carryM : g.carry; let moved = 0; for (let i = 0; i < n * 3; i++) { D[i] = rest[o + i] - g.base[i] - (fig && fig * carry[i]); moved = Math.max(moved, Math.abs(D[i])); } if (moved < 1e-5) { for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i]; return; }
+    const carry = fig > 0 ? g.carryM : g.carry; let moved = 0; for (let i = 0; i < n * 3; i++) { D[i] = rest[o + i] - g.base[i] - (fig && fig * carry[i]); moved = Math.max(moved, Math.abs(D[i])); } if (moved < 1e-5 && !g.def.sleeveless) { for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i]; return; }
     if (g.def.kind === 'shoes') return shoes(h, g, D, E);
     const on = smooth(0, .012, moved);   // on the body it was draped on a garment is drawn as it is; what follows sets in with the first centimetre of difference, or the first touch of a slider would make the cloth jump
     const top = g.def.kind === 'top', chest = top && fig > 0; if (chest) average(A[1], D, M);
@@ -119,7 +134,9 @@ export async function create(engine) {
     if (chest) {   // what lies on a man's chest follows it closely: evened out over 6 cm it would stand off again at the fullest part
       average(A[1], M, E); for (let i = 0; i < n; i++) { const q = i * 3, y = g.base[q + 1], w = fig * smooth(1.14, 1.22, y) * (1 - smooth(1.34, 1.4, y)) * smooth(0, .06, g.base[q + 2]) * (1 - smooth(.006, .014, g.gap[i])); for (let k = q; w && k < q + 3; k++) D[k] += w * (E[k] - D[k]); }
     }
-    if (top) { E.fill(0); hang(h, g, b0, D, E); average(A[1], E, M); for (let i = 0; i < n * 3; i++) D[i] += on * M[i]; }
+    if (top && !g.def.tight) { E.fill(0); hang(h, g, b0, D, E); average(A[1], E, M); for (let i = 0; i < n * 3; i++) D[i] += on * M[i]; }
+    const strap = y => g.def.tight ? smooth(1.39, 1.45, y) : 0;   // the narrow strap of a halter goes with the skin right under it: evened out over 6 cm it would stand off the neck like a collar
+    if (g.def.tight) for (let i = 0; i < n; i++) { const w = strap(g.base[i * 3 + 1]); for (let k = i * 3; w && k < i * 3 + 3; k++) D[k] += w * (rest[o + k] - g.base[k] - (fig && fig * carry[k]) - D[k]); }
     const N = bodyNormals(h);
     for (let i = 0; i < n; i++) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { const v = B[i * 4 + k] * 3, w = W[i * 4 + k]; x += w * N[v]; y += w * N[v + 1]; z += w * N[v + 2]; } const l = Math.hypot(x, y, z) || 1, q = i * 3; E[q] = x / l; E[q + 1] = y / l; E[q + 2] = z / l; }
     average(A[0], E, M); for (let i = 0; i < n * 3; i += 3) { const l = Math.max(.6, Math.hypot(M[i], M[i + 1], M[i + 2])); M[i] /= l; M[i + 1] /= l; M[i + 2] /= l; }   // short where opposite sides meet, e.g. between the legs
@@ -127,11 +144,27 @@ export async function create(engine) {
     for (const c of [A[0], A[1], A[1]]) {   // how far each point has to move out, spread as the largest need nearby
       let any = false; for (let i = 0; i < n; i++) {
         const q = i * 3; let x = b0[q] + D[q], y = b0[q + 1] + D[q + 1], z = b0[q + 2] + D[q + 2]; for (let k = 0; k < 3; k++) { const v = B[i * 4 + k] * 3, w = W[i * 4 + k]; x -= w * rest[v]; y -= w * rest[v + 1]; z -= w * rest[v + 2]; }
-        const lim = b0[q + 1] < 1.06 ? cap : g.hidden[B[i * 4]] ? .002 : .006, need = Math.min(g.gap[i], lim) - (x * E[q] + y * E[q + 1] + z * E[q + 2]), al = E[q] * M[q] + E[q + 1] * M[q + 1] + E[q + 2] * M[q + 2]; P[i] = need > 0 && al > .3 ? Math.min(.03, need / Math.max(.6, al)) * on * (fig > 0 ? 1 - fig * (1 - smooth(.3, .6, al)) : 1) : 0;   /* in the armpit and between the legs there is no outwards; on men this fades in, so that nothing jumps when a slider passes it */ if (need > 2e-4) any = true;
+        const lim = b0[q + 1] < 1.06 ? cap : g.hidden[B[i * 4]] ? .002 : .006, need = (g.def.tight ? .007 - .0045 * strap(b0[q + 1]) : Math.min(g.gap[i], lim)) - (x * E[q] + y * E[q + 1] + z * E[q + 2]), al = E[q] * M[q] + E[q + 1] * M[q + 1] + E[q + 2] * M[q + 2]; P[i] = need > 0 && al > .3 ? Math.min(.03, need / Math.max(.6, al)) * on * (fig > 0 ? 1 - fig * (1 - smooth(.3, .6, al)) : 1) : 0;   /* in the armpit and between the legs there is no outwards; on men this fades in, so that nothing jumps when a slider passes it */ if (need > 2e-4) any = true;
       }
       if (!any) break; spread(c, P); spread(A[1], P, true); for (let i = 0; i < n; i++) { const p = P[i], q = i * 3; D[q] += M[q] * p; D[q + 1] += M[q + 1] * p; D[q + 2] += M[q + 2] * p; }
     }
+    if (g.def.sleeveless) lie(h, g, b0, D, E);
     for (let i = 0; i < n * 3; i++) rest[o + i] = b0[i] + D[i];
+  }
+  /** Without sleeves the edges round arms, neck and back are seen from the side: they are elastic and lie on the skin instead of standing off it, and the cloth goes over into them within a few centimetres. E: which way is out. */
+  function lie({ rest }, g, b0, D, E) {
+    const n = g.n, B = g.bindIdx, W = g.bindWgt, b = g.base, { near, thick, L, N, off, to, by } = g.edge ||= (() => {   // near: 1 at an edge, 0 further in; the hem at the bottom hangs free. thick: a hem is folded over, its inner side lies closer
+      const L = [], near = new Float32Array(n), thick = new Float32Array(n), R = g.ring, [r0, r1] = g.def.tight ? [.02, .075] : [.006, .05], off = new Uint32Array(n + 1), to = [], by = [], at = new Map(); g.rim.forEach((r, i) => { if (r && b[i * 3 + 1] > 1.08) { at.set(i, L.length); L.push(i); } });
+      const N = L.map(i => [...new Set(R.subarray(i * 8, i * 8 + 8))].filter(j => j !== i && at.has(j)).map(j => at.get(j)));   // along the edge
+      for (let i = 0; i < n; i++) {
+        const q = i * 3, k0 = to.length; let d = r1 * r1, sum = 0; if (b[q + 1] > 1.) L.forEach((v, m) => { const j = v * 3, e = (b[q] - b[j]) ** 2 + (b[q + 1] - b[j + 1]) ** 2 + (b[q + 2] - b[j + 2]) ** 2; d = Math.min(d, e); if (e < 9e-4) { const u = v === i ? 1e9 : (1 - e / 9e-4) ** 2 / (e + 4e-6); sum += u; to.push(m); by.push(u); } }); d = Math.sqrt(d); near[i] = 1 - smooth(r0, r1, d); for (let k = k0; k < to.length; k++) by[k] *= (1 - smooth(.002, .03, d)) / sum; off[i + 1] = to.length;   // which part of the edge a vertex goes along with
+        let s = 0; for (let k = 0, j = R[i * 8 + 7] * 3; k < 8; k++) { const l = R[i * 8 + k] * 3, u = [0, 1, 2].map(c => b[j + c] - b[q + c]), v = [0, 1, 2].map(c => b[l + c] - b[q + c]); s += (u[1] * v[2] - u[2] * v[1]) * E[q] + (u[2] * v[0] - u[0] * v[2]) * E[q + 1] + (u[0] * v[1] - u[1] * v[0]) * E[q + 2]; j = l; } thick[i] = s > 0 ? .0042 : .003;
+      } return { near, thick, L, N, off, to, by };
+    })();
+    const w = g._w ||= new Float32Array(n); for (let i = 0; i < n; i++) w[i] = b[i * 3 + 2] > .02 && b[i * 3 + 1] < 1.27 ? smooth(.1, .3, -E[i * 3 + 1]) * (1 - smooth(.09, .12, Math.abs(b[i * 3]))) : 0; spread(g.ctl[1], w); spread(g.ctl[1], w, true);   // under the bust it runs straight on to the ribs
+    for (let i = 0; i < n; i++) if (near[i]) { const q = i * 3; let d = 0; for (let k = 0; k < 3; k++) { let s = b0[q + k] + D[q + k]; for (let c = 0; c < 4; c++) s -= W[i * 4 + c] * rest[B[i * 4 + c] * 3 + k]; d += s * E[q + k]; } d = (thick[i] - d) * near[i] * (1 - w[i]); for (let k = q; k < q + 3; k++) D[k] += d * E[k]; }
+    const P = L.flatMap(i => [0, 1, 2].map(k => b0[i * 3 + k] + D[i * 3 + k])), was = P.slice(), Q = P.slice(); for (let r = 0; r < 40; r++) { const h = r & 1 ? -.52 : .5; N.forEach((e, m) => { if (e.length > 1) for (let k = m * 3; k < m * 3 + 3; k++) { let s = 0; for (const j of e) s += P[j * 3 + k - m * 3]; Q[k] = P[k] + h * (s / e.length - P[k]); } }); P.splice(0, P.length, ...Q); }   // the small jags of the edge go; there and back again, so that it does not shrink
+    for (let i = 0; i < n; i++) for (let e = off[i]; e < off[i + 1]; e++) for (let k = 0; k < 3; k++) D[i * 3 + k] += by[e] * (P[to[e] * 3 + k] - was[to[e] * 3 + k]);
   }
   /** Cloth hangs: below a fuller bust or belly it falls instead of following the skin back in, and on a slimmer body it does not stand out below. Works on the distance from the middle of the body, by angle and height. */
   function hang(h, g, b0, D, E) {
@@ -185,7 +218,7 @@ export async function create(engine) {
     for (const s of [1, -1]) {   // least squares: the turn, stretch and shift that best explain how the skin of this foot has moved
       const F = (g.feet ||= {})[s] ||= (() => { const L = []; for (let i = nHead; i < nBody; i++) if (T[i * 3 + 1] < .09 && T[i * 3] * s > 0) L.push(i); return { L, inv: inverse(L, T) }; })(), Y = new Float64Array(12), M = new Float64Array(12);
       for (const i of F.L) for (let k = 0; k < 3; k++) { const d = rest[i * 3 + k] - T[i * 3 + k]; for (let c = 0; c < 4; c++) Y[c * 3 + k] += d * (c < 3 ? T[i * 3 + c] : 1); } for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) for (let c = 0; c < 4; c++) M[r * 3 + k] += F.inv[r][c] * Y[c * 3 + k];
-      for (let i = 0; i < n; i++) if (b[i * 3] * s > 0) { const q = i * 3, x = b[q], y = b[q + 1], z = b[q + 2], w = smooth(.055, .10, y); for (let k = 0; k < 3; k++) rest[o + q + k] = b[q + k] + (M[k] * x + M[3 + k] * y + M[6 + k] * z + M[9 + k]) * (1 - w) + E[q + k] * w; }
+      for (let i = 0; i < n; i++) if (b[i * 3] * s > 0) { const q = i * 3, x = b[q], y = b[q + 1], z = b[q + 2], w = g.def.snug ? smooth(.006, .026, y) : smooth(.055, .10, y); /* thin leather goes with the skin under it */ for (let k = 0; k < 3; k++) rest[o + q + k] = b[q + k] + (M[k] * x + M[3 + k] * y + M[6 + k] * z + M[9 + k]) * (1 - w) + E[q + k] * w; }
     }
   }
   /** Inverse of the sums of products of (x, y, z, 1) over the listed points. */
@@ -225,7 +258,7 @@ export async function create(engine) {
     for (let i = 0; i < n; i++) { const o = i * 3, p0 = P[o], p1 = P[o + 1], p2 = P[o + 2]; let x = 0, y = 0, z = 0, j = R[i * 8 + 7] * 3, a0 = P[j] - p0, a1 = P[j + 1] - p1, a2 = P[j + 2] - p2; for (let k = 0; k < 8; k++) { j = R[i * 8 + k] * 3; const b0 = P[j] - p0, b1 = P[j + 1] - p1, b2 = P[j + 2] - p2; x += a1 * b2 - a2 * b1; y += a2 * b0 - a0 * b2; z += a0 * b1 - a1 * b0; a0 = b0; a1 = b1; a2 = b2; } const l = Math.hypot(x, y, z) || 1; nb[o] = x / l; nb[o + 1] = y / l; nb[o + 2] = z / l; } return nb;
   }
 
-  const wanted = () => { const c = engine.params.clothes; return [pick('bottom', c.bottom), pick('top', c.top), pick('shoes', c.shoes)].filter(Boolean); };
+  const wanted = () => { const c = engine.params.clothes; const top = pick('top', c.top); return [GARMENTS[top]?.dress ? null : pick('bottom', c.bottom), top, pick('shoes', c.shoes)].filter(Boolean); };
   const self = {
     garments: GARMENTS, colors: COLORS, get worn() { return worn; }, wear, fit, busy: () => cut() && !tiles.need(cut()) ? Promise.all([job, tiles.load([cut()]).catch(() => { })]) : job,
     /** Colours from people files may be preset names; the menu compares hex values. */
@@ -234,8 +267,9 @@ export async function create(engine) {
     update() { if (failed && performance.now() - failed > 6000) { failed = 0; wantKey = ''; } wear(wanted()); tint(); cover(); },   // after a failed download: another try now and then
   };
   const opt = kind => Object.keys(GARMENTS).filter(k => offered(k) && GARMENTS[k].kind === kind).map(k => ({ value: k, label: GARMENTS[k].label })), sw = o => Object.entries(o).map(([label, value]) => ({ value, label, swatch: value })), C = (group, key, label, type, options) => ({ tab: 'Clothes', group, key: 'clothes.' + key, label, type, options });
-  self.controls = [C('Top', 'top', 'Top', 'choice', opt('top')), C('Top', 'topColor', 'Color', 'choice', sw(COLORS)), C('Top', 'topColor', 'Custom color', 'color'), C('Top', 'fabric', 'Fabric', 'choice', [{ value: 'auto', label: 'As made' }, ...Object.entries(FABRICS).map(([value, label]) => ({ value, label }))]), { ...C('Top', 'moving', 'Moving cloth', 'toggle'), hint: 'Tops swing and fold with the body. Switches itself off on slow devices.', get: () => motion.asked && !motion.off, note: () => motion.asked ? { slow: 'Off for now: too slow on this device', broken: 'Off: did not work on this device' }[motion.off] : '', run: () => motion.retry() }];
-  if (opt('bottom').length) self.controls.push(C('Trousers', 'bottom', 'Trousers', 'choice', opt('bottom')), C('Trousers', 'bottomColor', 'Color', 'choice', sw(BOTTOM_COLORS)), C('Trousers', 'bottomColor', 'Custom color', 'color'));
+  const inDress = () => !!GARMENTS[pick('top', engine.params.clothes.top)]?.dress, apart = c => ({ ...c, when: () => !inDress() }); /* a dress is worn without trousers; those chosen before come back after it */
+  self.controls = [{ ...C('Top', 'top', 'Top', 'choice', opt('top')), off: castOnly }, C('Top', 'topColor', 'Color', 'choice', sw(COLORS)), C('Top', 'topColor', 'Custom color', 'color'), C('Top', 'fabric', 'Fabric', 'choice', [{ value: 'auto', label: 'As made' }, ...Object.entries(FABRICS).map(([value, label]) => ({ value, label }))]), { ...apart(C('Top', 'moving', 'Moving cloth', 'toggle')), hint: 'Tops swing and fold with the body. Switches itself off on slow devices.', get: () => motion.asked && !motion.off, note: () => motion.asked ? { slow: 'Off for now: too slow on this device', broken: 'Off: did not work on this device' }[motion.off] : '', run: () => motion.retry() }];
+  if (opt('bottom').length) self.controls.push(...[C('Trousers', 'bottom', 'Trousers', 'choice', opt('bottom')), C('Trousers', 'bottomColor', 'Color', 'choice', sw(BOTTOM_COLORS)), C('Trousers', 'bottomColor', 'Custom color', 'color')].map(apart));
   if (opt('shoes').length) self.controls.push(C('Shoes', 'shoes', 'Shoes', 'choice', opt('shoes')), C('Shoes', 'shoeColor', 'Color', 'choice', sw(SHOE_COLORS)), C('Shoes', 'shoeColor', 'Custom color', 'color'));
   engine.addMaterial(createCloth(engine, () => worn.filter(g => g.uCol), tiles)); engine.addMaterial(createFuzz(engine, () => worn.filter(g => g.uCol && g.def.fuzz), tiles)); engine.addModule(self); self.normalise(); await wear(wanted()); return self;
 }
