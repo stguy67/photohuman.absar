@@ -18,7 +18,7 @@ export function createLayout({ rig, quality, canvas, app }) {
   // Render photo: its panel lies over the settings (on a phone it is a low bar), and the frame of the finished picture stands in what is left. The camera looks exactly through the middle of it, just as it does in the picture, so the canvas has the same middle and may reach past the edge of the window.
   let shape = null /* gives the shape of the picture, width / height, from the size of the view without a panel */, F = null, cur = null, glide = null, off = 0;
   function framed(sh) {
-    const asp = shape(rig.rect), w = W - (sh ? 0 : pop.offsetWidth), low = innerHeight <= 480; if (sh) setH(pop.offsetHeight); const h_ = H - (sh ? sheet.h - 14 : 0), side = brand.offsetLeft; let a = low ? 10 : acts.offsetTop + acts.offsetHeight + 10, b = h_ - bar.offsetTop + 10; if (Math.abs(a - b) < 24) a = b = Math.max(a, b);
+    const asp = shape(rig.rect), w = W - (sh ? 0 : pop.offsetWidth), low = innerHeight <= 480; setH(sh ? pop.offsetHeight : 0); const h_ = H - (sh ? sheet.h - 14 : 0), side = brand.offsetLeft; let a = low ? 10 : acts.offsetTop + acts.offsetHeight + 10, b = h_ - bar.offsetTop + 10; if (Math.abs(a - b) < 24) a = b = Math.max(a, b);
     const cy = (a + h_ - b) / 2, m = Math.max(cy, h_ - cy), fw = Math.max(16, Math.min(w - side * 2, (h_ - a - b) * asp)), R = Math.round, G = { x: R((w - fw) / 2), y: R(cy - fw / asp / 2), w: R(fw), h: R(fw / asp) }; off = cy - m; rig.rect.y -= off; const same = F && ['x', 'y', 'w', 'h'].every(k => F[k] === G[k]); F = G; if (!same) settle(F, soft); soft = false;
     lock ? size(F.w, F.h, F.x, F.y) : size(w, m * 2, 0, off); put(); return w;
   }
