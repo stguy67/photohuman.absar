@@ -29,14 +29,14 @@ const rank = (u, w) => 1 / (1 + (1 - u) / (u + 1e-9) * exp(w));
 export function hairline(high, temples = 0, peak = 0, cut = false) {
   const h = sat(high), l0 = LINE[h < .5 ? 0 : 1], l1 = LINE[h < .5 ? 1 : 2], t = h < .5 ? h * 2 : h * 2 - 1; return a => { const b = mix(l0(a), l1(a), t) + (peak && peak * 6 * exp(-((a / 9) ** 2))); return temples > 0 ? b + min(1.5, temples) * max(mix(l0(0), l1(0), t) + ROUND(a) - b, a > 38 ? 0 : -9) * (cut ? sm(24, 37, a) : 1) : b; };
 }
-/** Where a skin fade sits on the template head (m): lowest line, how much higher it may go, how much lower it runs at the back, over how much height the hair gets longer, and at least over how much at the back, which no photo from the front shows. */
-export const FADE = { from: 1.606, over: .066, drop: .024, soft: [.008, .05], back: .036 };
+/** Where a skin fade sits on the template head (m): lowest line, how much higher it may go, how much lower it runs at the back, over how much height the hair gets longer, and at least over how much at the back, which no photo from the front shows. seen: how far below that line hair of a few millimetres already looks half as dark as long hair, measured in finished pictures. */
+export const FADE = { from: 1.606, over: .066, drop: .024, soft: [.008, .05], back: .036, seen: .009 };
 /** Styles whose sides can be shaved: short ones; hair that hangs over the ears would only hide it. */
 export const fades = st => st.fade > .2 && !st.round && st.cut == null && !st.hem;
 /** Sides cut down to the skin: `fade` above 1 says how high (2 = up to where the head turns to the top), `blend` 0..1 over how much height the hair gets longer, `clip` 0..1 how long it is where it is shortest (0 = shaved, 1 = 4 mm). For a place on the template head: 0 = shaved, 1 and more = as long as the style has it; at the back it runs lower, the front of the top is left alone. */
 export function shaved(fade, blend = .5) {
   if (!(fade > 1)) return null; const w = mix(...FADE.soft, sat(blend)), mid = FADE.from + FADE.over * min(1, fade - 1);
-  return Object.assign((x, y, z) => { const a = Math.atan2(abs(x), z - HC[2]) / DEG; if (a < 34) return 9; const b = sm(95, 150, a), v = w + max(0, FADE.back - w) * b, d = y - mid + v / 2 + FADE.drop * b + .003 * noise(x * 60, y * 60, z * 60); return (d < v ? d / v : 1 + (d - v) / w) + 9 * sm(46, 34, a); }, { w });
+  return Object.assign((x, y, z) => { const a = Math.atan2(abs(x), z - HC[2]) / DEG; if (a < 28) return 9; const b = sm(95, 150, a), v = w + max(0, FADE.back - w) * b, d = y - mid + v / 2 + FADE.drop * b + .003 * noise(x * 60, y * 60, z * 60); return (d < v ? d / v : 1 + (d - v) / w) + 9 * sm(39, 28, a); }, { w });
 }
 /** Working copy of the mesh for one person. */
 export class Groomer {
