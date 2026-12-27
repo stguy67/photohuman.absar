@@ -288,6 +288,7 @@ dialog.result{width:auto;max-width:calc(100vw - 32px);background:#0f0f0f;overflo
 #buildup .foot p{position:relative;margin:0;text-shadow:0 0 .5em #0009,0 1px .15em #0009}
 #buildup .foot p::before{content:'';position:absolute;inset:-.3em -.8em -.4em;z-index:-1;border-radius:2em;background:#00000073;filter:blur(.8em)} /* a soft shade behind the words alone: a band across the picture hid neck and collar */
 #buildup .dots+p::before{top:calc(-.3em - 14px)}
+#buildup.side .foot{left:calc(clamp(20px,3vw,48px) + var(--sal));translate:none;width:auto;padding:0 0 calc(clamp(20px,3vw,48px) + var(--sab));justify-items:start;text-align:left}#buildup.side .foot p{white-space:pre-line;line-height:1.35}#buildup.side .foot p::before{opacity:var(--lit)} /* wide windows: below the title, where nobody stands; the backdrop there is dark enough until the room arrives */
 .dots{display:flex;gap:6px}
 .dots i{width:22px;height:3px;border-radius:2px;background:#ffffff59}.dots .past{background:#ffffffa6}.dots .now{background:#fff}
 
