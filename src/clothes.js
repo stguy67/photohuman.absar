@@ -6,13 +6,14 @@ import { Cloth } from './cloth/cloth.js';
 
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, lin = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
 const COLORS = { 'Off-white': '#e6e5e0', White: '#f1f1ee', Olive: '#7b846a', Sand: '#c3ae8d', 'Heather gray': '#a3a4a3', Charcoal: '#3a3c3f', Black: '#1b1b1d', Navy: '#28324a', 'Dusty blue': '#7d92a8', Burgundy: '#5e2430', Rust: '#a4583a', Mustard: '#bd8f3c', 'Forest green': '#2f4a3a', Blush: '#d3a9a0' };
-const BOTTOM_COLORS = { 'Dark indigo': '#222c43', 'Mid blue': '#5a7290', 'Light wash': '#93a6b8', 'Washed black': '#33353a', Khaki: '#a28d6d', Stone: '#c4b8a2', 'Olive drab': '#5f6048', Navy: '#28303f' };
+const BOTTOM_COLORS = { 'Dark indigo': '#222c43', 'Mid blue': '#5a7290', 'Light wash': '#93a6b8', 'Washed black': '#33353a', Khaki: '#a28d6d', Stone: '#c4b8a2', 'Olive drab': '#5f6048', Navy: '#28303f', Black: '#1b1b1d' };
 const SHOE_COLORS = { White: '#eeeeea', Black: '#1d1d1f', Grey: '#8d9092', Navy: '#2a3550', Tan: '#a57c52', Olive: '#6d7257' };
 /** Fabric: tile, relief strength, roughness, sheen, parallax depth (m), yarn variation, garment wash, second-colour amount. */
 const FAB = {
   heavy: { tile: 'jersey', relief: .8, rough: .82, sheen: .16, depth: 0, yarn: .14, wash: .06 }, rib: { tile: 'rib', relief: 1.6, rough: .82, sheen: .16, depth: .0015, yarn: .10, wash: .06, scale: .85 },
   jersey: { tile: 'jersey', relief: .6, rough: .78, sheen: .09, depth: 0, yarn: .11, wash: .05, scale: 1.35 }, finerib: { tile: 'rib', relief: .7, rough: .78, sheen: .09, depth: .0005, yarn: .08, wash: .05, scale: 1.6 },
   wool: { tile: 'wool', relief: .85, rough: .88, sheen: .30, depth: .0004, yarn: .22, wash: .05 }, woolrib: { tile: 'rib', relief: .95, rough: .88, sheen: .30, depth: .0009, yarn: .18, wash: .05, scale: .85 },
+  sport: { tile: 'jersey', relief: .35, rough: .6, sheen: .05, depth: 0, yarn: .04, wash: .02, scale: 1.9 }, shell: { tile: 'poplin', relief: .3, rough: .52, sheen: .03, depth: 0, yarn: .03, wash: .03, scale: 1.3 },
   poplin: { tile: 'poplin', relief: .5, rough: .62, sheen: .04, depth: 0, yarn: .07, wash: .05 }, collar: { tile: 'poplin', relief: .5, rough: .6, sheen: .04, depth: 0, yarn: .07, wash: .05 }, button: { tile: 'leather', relief: 0, rough: .28, sheen: 0, depth: 0, yarn: 0, wash: 0 }, denim: { tile: 'denim', relief: .8, rough: .8, sheen: .05, depth: 0, yarn: 0, wash: .24, weft: 1 }, twill: { tile: 'twill', relief: .6, rough: .72, sheen: .05, depth: 0, yarn: .10, wash: .14 },
   fleece: { tile: 'fleece', relief: .7, rough: .9, sheen: .3, depth: 0, yarn: .2, wash: .1 }, leather: { tile: 'leather', relief: .5, rough: .5, sheen: 0, depth: 0, yarn: .1, wash: .04 }, rubber: { tile: 'leather', relief: .12, rough: .55, sheen: 0, depth: 0, yarn: .02, wash: .05, scale: .3 }, lace: { tile: 'poplin', relief: .9, rough: .75, sheen: .1, depth: 0, yarn: .1, wash: 0, scale: .5 }, mesh: { tile: 'poplin', relief: 1, rough: .82, sheen: .12, depth: 0, yarn: .12, wash: .04, scale: .42 }, suede: { tile: 'fleece', relief: .55, rough: .86, sheen: .14, depth: 0, yarn: .22, wash: .12, scale: .7 }, metal: { tile: 'leather', relief: 0, rough: .32, sheen: 0, depth: 0, yarn: 0, wash: 0 },
 };
@@ -28,8 +29,10 @@ export const GARMENTS = {
   turtleneck: { kind: 'top', label: 'Turtleneck', slots: ['wool', 'woolrib'], stitch: 0, fuzz: .0016, cling: 1 },
   shirt: { kind: 'top', label: 'Shirt', slots: ['poplin', 'poplin', 'collar', { fab: 'button', color: '#e8e4da' }], stitch: .8 },
   tee: { kind: 'top', label: 'T-shirt', slots: ['jersey', 'finerib'], stitch: .5, fuzz: .0005 },
+  singlet: { kind: 'top', label: 'Singlet', slots: ['sport'], stitch: .4 },
   jeans: { kind: 'bottom', label: 'Jeans', slots: ['denim', 'denim'], thread: '#b98a52', stitch: .9 },
   chinos: { kind: 'bottom', label: 'Chinos', slots: ['twill', 'twill'], stitch: .5 },
+  shorts: { kind: 'bottom', label: 'Running shorts', slots: ['shell', 'shell'], stitch: .4 },
   sneakers: { kind: 'shoes', label: 'Sneakers', slots: ['leather', { fab: 'mesh', mix: .12, to: '#8b8f90' }, { fab: 'rubber', color: '#e6e3da' }, { fab: 'lace', color: '#eeede8' }, { fab: 'leather', mix: .6, to: '#59635f' }, { fab: 'rubber', color: '#b9ab94' }, { fab: 'finerib', color: '#d5d5d1' }, { fab: 'metal', color: '#8f9092' }, { fab: 'suede', dim: .7, mix: .1, to: '#7e8183' }], threadMix: [.4, '#8a8a84'], stitch: .8 },
 };
 /** Fabric tiles a garment needs as it was made; loose fibres are cut from the fleece. */
@@ -68,14 +71,14 @@ export async function create(engine) {
     const key = ids.join(); if (key === wantKey) return job; wantKey = key; const turn = ++turns; /* only the latest change goes on: an earlier one for the same clothes may hold pieces that have been freed since */ return job = (async () => {
       const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); return worn.find(g => g.def.kind === GARMENTS[id].kind); /* nobody undresses for clothes that did not arrive */ })))).filter(Boolean); if (turn === turns && worn.length && set.length === worn.length && set.every((g, i) => g === worn[i])) return; if (cut()) await tiles.load([cut()]).catch(() => { }); if (turn !== turns) return job;
       while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (turn !== turns) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); for (let i = 0; i < hid.length; i++) hid[i] |= g.hidden[i]; }
-      masks = set.length ? open(hid, set.find(g => g.def.kind === 'top')) : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); tint(true); tidy(); engine.reset = true;
+      masks = set.length ? open(hid, set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')) : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); tint(true); tidy(); engine.reset = true;
     })().catch(e => { failed = performance.now(); console.warn('clothes: ' + e.message); });
   }
   /** Hides the skin under the clothes, and the trousers under the top; less of both at the edges while the top can move. */
   function cover(force) { const m = +(motion.on || !motion.stiff); if (!force && m === loose) return; loose = m; self.mask = masks[m]; human.setHidden(self.mask); trim(worn); }
-  /** The two masks of hidden skin. For a top that only follows the skeleton: also the armpits down to the sleeve, where skin would come through when the arms go up. For one that moves: skin under the edges of sleeves and hem stays, a few centimetres deep, more on the arms, because it uncovers them. Not round the neck, and single gaps in the armpit are closed. */
-  function open(hid, top) {
-    const R = human.a.ring, seen = new Uint8Array(hid.length), { skinIdx: J, skinWgt: V } = human.a, arm = (i, I = J, W = V) => { let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (I[k] > 8 && I[k] < 12 || I[k] > 12) w += W[k]; return w > 127; }, deep = i => arm(i) ? 9 : human.template[i * 3 + 1] < 1.38 ? 4 : 0; let edge = [];
+  /** The two masks of hidden skin. For a top that only follows the skeleton: also the armpits down to the sleeve, where skin would come through when the arms go up. For one that moves: skin under the edges of sleeves and hem stays, a few centimetres deep, more on the arms, because it uncovers them. Not round the neck, and single gaps in the armpit are closed. Nor under the trousers, which do not move: the thighs would come through the inner seam of shorts. */
+  function open(hid, top, low) {
+    const R = human.a.ring, seen = new Uint8Array(hid.length), { skinIdx: J, skinWgt: V } = human.a, arm = (i, I = J, W = V) => { let w = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (I[k] > 8 && I[k] < 12 || I[k] > 12) w += W[k]; return w > 127; }, deep = i => low?.hidden[i] ? 0 : arm(i) ? 9 : human.template[i * 3 + 1] < 1.38 ? 4 : 0; let edge = [];
     for (let i = human.nHead; i < hid.length; i++) if (!hid[i] && !seen[i]) { const L = [i]; seen[i] = 1; for (let q = 0; q < L.length; q++) for (let k = 0; k < 8; k++) { const j = R[L[q] * 8 + k]; if (j >= human.nHead && !hid[j] && !seen[j]) { seen[j] = 1; L.push(j); } } if (L.length > 300) edge.push(...L); else if (Math.abs(human.template[i * 3]) > .1) for (const j of L) hid[j] = 1; }
     const o = hid.slice(); for (let r = 0; r < 9; r++) { const next = []; for (const i of edge) for (let k = 0; k < 8; k++) { const j = R[i * 8 + k]; if (o[j] && r < deep(j)) { o[j] = 0; next.push(j); } } edge = next; }
     if (top) { let cuff = 9; for (let i = 0; i < top.n; i++) if (arm(i, top.skinIdx, top.skinWgt)) cuff = Math.min(cuff, top.base[i * 3 + 1]); cuff = Math.max(cuff + .055, 1.2); for (let i = human.nHead; i < hid.length; i++) if (Math.abs(human.template[i * 3]) > .12 && human.template[i * 3 + 1] > cuff) hid[i] = 1; } return [hid, o];

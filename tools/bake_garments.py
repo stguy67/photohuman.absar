@@ -781,9 +781,9 @@ def sheet(id,h=.018):
     kind[gq[np.isin(pn,('front','back','hemrib'))]]=0; bend[gq[np.isin(pn,('hemrib','cuffL','cuffR'))]]=4
     for p,k,lo,hi,a0,a1 in (('front',.8,1.1,1.38,.09,.18),('back',.5,1.18,1.4,.08,.17)):   # fades out down the middle of chest and back: with a short edge, what raised arms push up would fold over the collar in one hard step
         i=np.unique(gq[pn==p]); hold[i]=np.maximum(hold[i],k*smooth(lo,hi,y[i])*(1-smooth(a0,a1,np.abs(S[i,0]))))
-    for k in (1,2):   # the shoulder goes with the skeleton as well: raised arms fold the cloth over the tip of it, and a layer that does not feel itself would stay folded when they come down
+    for k in (1,2) if 'sleeveL' in names else ():   # the shoulder goes with the skeleton as well: raised arms fold the cloth over the tip of it, and a layer that does not feel itself would stay folded when they come down
         i=np.intersect1d(gq[np.isin(pn,('front','back'))],gq[np.isin(pn,('sleeve'+'LR'[k-1],))]); hold=np.maximum(hold,.95*(1-smooth(.11,.24,np.linalg.norm(S-S[i[S[i,1].argmax()]],axis=1))))
-    ends=[('front','hem'),('back','hem')]*('hemrib' not in names)+[(c,'wrist') for c in('sleeveL','sleeveR')]*('cuffL' not in names)
+    ends=[('front','hem'),('back','hem')]*('hemrib' not in names)+[(c,'wrist') for c in('sleeveL','sleeveR')]*('sleeveL' in names and 'cuffL' not in names)
     for c in ends: bend[new[M.g[M.curve[c]]]]=5
     if id=='shirt': r=(pn=='front')&(np.abs(M.uv[q][:,0])<.02); bend[gq[r]]=np.maximum(bend[gq[r]],3)
     blob=bytearray(); man={}
@@ -818,6 +818,21 @@ TS_=dict(rho=.19,stretch=2.5e-3,squash=5e-3,bend=1.5e-5); TR=dict(rho=.24,stretc
 def make_tee(B,a):
     pt,M,x,xF=draped(a,'tee',B); pt.styles={(p,'hem'):3 for p in('front','back')}|{('sleeveL','wrist'):3,('sleeveR','wrist'):3}
     o=dict(id='tee',h=.0108,even={('collar','seam'):(.016,.02),('collar','free'):(.012,.01)},fine={'neck':.0062,'wrist':.009,'hem':.0105},thick={JERSEY:.0012,RIB:.0022},hem_k=1.7,hems={('front','hem'):.02,('back','hem'):.02,('sleeveL','wrist'):.02,('sleeveR','wrist'):.02}); op=lambda x:[(loop(pt,M,x,'collar','free'),.017),(loop(pt,M,x,'sleeveL','wrist'),.12),(loop(pt,M,x,'sleeveR','wrist'),.12),(np.concatenate([loop(pt,M,x,p,'hem') for p in('front','back')]),.05)]; return top_done(pt,B,M,x,xF,o,op)
+
+SINGLET=dict(w=.254,w_hem=.254,hem=.842,under=1.232,hps=(.084,1.480),tip=(.130,1.466),arm_x=(.134,.108),neck_f=1.350,neck_b=1.425,back_dy=-.004)
+SG=dict(rho=.15,stretch=2.5e-3,squash=5e-3,bend=1.1e-5)
+def singlet_pattern(o):
+    """A running singlet: front and back only, narrow shoulders, the back cut in further behind the arms than the front. Its edges are turned in and stitched, there are no ribs."""
+    pt=Pattern(); pt.o=o; W,yH,yU=o['w'],o['hem'],o['under']; hx,hy=o['hps']; tx,ty=o['tip']
+    for back in (False,True):
+        dy=o['back_dy']*back; ax=o['arm_x'][back]; low=o['neck_b' if back else 'neck_f']; L,R=('R','L') if back else ('L','R'); sh=poly([tx,ty+dy],[hx,hy+dy]); neck=bez([hx,hy+dy],[hx-.006,hy+dy-.62*(hy-low)],[hx*.72,low],[0,low],48)
+        arm=join(bez([W,yU],[W-.45*(W-ax),yU+.004],[ax,yU+.035],[ax,yU+.105],40),bez([ax,yU+.105],[ax,yU+.165],[tx-.004,ty+dy-.05],[tx,ty+dy],40)); side=poly([W,yH],[W,yU])
+        pt.add(Panel('back' if back else 'front',[('hem',poly([-W,yH],[W,yH])),('side'+L,side),('arm'+L,arm),('sh'+L,sh),('neck',join(neck,flipx(neck))),('sh'+R,flipx(sh)),('arm'+R,flipx(arm)),('side'+R,flipx(side))]))
+    for s in 'LR': pt.sew+=[(('front','side'+s),('back','side'+s),True),(('front','sh'+s),('back','sh'+s),True)]
+    return pt
+def make_singlet(B,a):
+    pt,M,x,xF=draped(a,'singlet',B); E=[(p,c) for p in('front','back') for c in('neck','armL','armR','hem')]; pt.styles={k:3 for k in E}
+    o=dict(id='singlet',h=.0108,fine={'neck':.0062,'armL':.007,'armR':.007,'hem':.0105},thick={JERSEY:.0012},hem_k=1.7,hems={(p,c):.02 if c=='hem' else .008 for p,c in E}); both_=lambda x,c:np.concatenate([loop(pt,M,x,p,c) for p in('front','back')]); op=lambda x:[(both_(x,'neck'),.03),(both_(x,'armL'),.045),(both_(x,'armR'),.045),(both_(x,'hem'),.05)]; return top_done(pt,B,M,x,xF,o,op)
 
 KNIT=dict(w=.262,w_hem=.254,hem=.876,under=1.226,hps=(.082,1.482),tip=(.214,1.449),arm_x=.200,neck_f=1.385,neck_b=1.458,back_dy=-.004,bicep=.355,sleeve=.520,wrist=.20,hem_rib=dict(h=.055,len=.92),cuff=dict(h=.06,len=.175),collar=dict(h=.066,scale=(1.,.90)))
 KN=dict(rho=.27,stretch=3e-3,squash=5e-3,bend=2.2e-5); KR=dict(rho=.32,stretch=5e-3,squash=4e-3,bend=4e-5)
@@ -876,6 +891,8 @@ def cords(add,at,pt):
 DENIM=dict(rho=.42,stretch=4e-4,squash=9e-4,bend=1.3e-4); TWILL=dict(rho=.27,stretch=5e-4,squash=1e-3,bend=5e-5); BAND=dict(rho=.6,stretch=6e-4,squash=8e-4,bend=6e-4)
 JEANS=dict(fc=[(0,1.012),(0,.858),(-.044,.762)],bc=[(.022,1.034),(.004,.868),(-.084,.755)],side=[(.217,1.012),(.237,.840),(.203,.48),(.208,.068)],bside=[(.235,1.012),(.244,.840),(.214,.48),(.224,.068)],fin=[(-.044,.762),(.009,.48),(.007,.068)],bin=[(-.084,.755),(-.004,.48),(-.002,.068)],band=.034,ring=(3.,60.),slant=(.012,-.012))   # slant: the hem rises over the instep and drops at the heel
 CHINOS=dict(JEANS,side=[(.217,1.012),(.237,.840),(.203,.48),(.203,.066)],bside=[(.235,1.012),(.244,.840),(.214,.48),(.219,.066)],ring=(7.,160.))
+SHORTS=dict(fc=[(0,1.012),(0,.858),(-.044,.762)],bc=[(.022,1.034),(.004,.868),(-.084,.755)],side=[(.217,1.012),(.237,.840),(.247,.735),(.258,.640)],bside=[(.235,1.012),(.244,.840),(.254,.735),(.266,.640)],fin=[(-.044,.762),(-.030,.690),(-.026,.612)],bin=[(-.084,.755),(-.068,.685),(-.062,.607)],band=.034,ring=(0.,12.),slant=(.0,.0),ease=.05,fall=.03,grip=.68)   # to the middle of the thigh; the hem rises at the side seam
+SHELL=dict(rho=.14,stretch=6e-4,squash=1.5e-3,bend=2.2e-5)
 def trouser_pattern(o):
     pt=Pattern(); pt.o=o; low=o['side'][-1][1]
     def hard(M):
@@ -883,7 +900,7 @@ def trouser_pattern(o):
         u=getattr(M,'flat',M.uv); m=M.pid<len(pt.panels)-1; k=np.full(M.ng,1e9); np.minimum.at(k,M.g[m],1+o['ring'][0]*(1-smooth(low+.10,low+.32,u[m,1]))+o['ring'][1]*(1-smooth(low+.018,low+.034,u[m,1]))); k[k>1e8]=1; return k
     pt.hard=hard
     def leg(front):
-        c,sd,ins=(o['fc'],o['side'],o['fin']) if front else (o['bc'],o['bside'],o['bin']); cr=join(poly(c[0],[c[1][0]+(c[0][0]-c[1][0])*.25,c[1][1]+.02]),bez([c[1][0]+(c[0][0]-c[1][0])*.25,c[1][1]+.02],[c[1][0],c[1][1]-.045],[c[2][0]*.45,c[2][1]+(.004 if front else .008)],c[2],24)); w,h,k,b=map(np.array,sd); side=join(bez(b,b+(k-b)*.4,k-(k-b)*.3,k,16),bez(k,k+(k-b)*.3+[0,0],h-[0,.14],h,24),bez(h,h+[0,.065],w-[(w-h)[0]*.35,.06],w,16)); p0,k1,b1=map(np.array,ins); inn=join(bez(p0,p0+[.018,-.09],k1+(k1-b1)*.35,k1,24),bez(k1,k1+(b1-k1)*.35,b1-(b1-k1)*.35,b1,16)); r=o['slant'][0 if front else 1]*4/3; return cr,inn,side,poly(w,c[0]),bez(b1,b1+(b-b1)*.3+[0,r],b-(b-b1)*.3+[0,r],b,24)
+        c,sd,ins=(o['fc'],o['side'],o['fin']) if front else (o['bc'],o['bside'],o['bin']); cr=join(poly(c[0],[c[1][0]+(c[0][0]-c[1][0])*.25,c[1][1]+.02]),bez([c[1][0]+(c[0][0]-c[1][0])*.25,c[1][1]+.02],[c[1][0],c[1][1]-.045],[c[2][0]*.45,c[2][1]+(.004 if front else .008)],c[2],24)); w,h,k,b=map(np.array,sd); side=join(bez(b,b+(k-b)*.4,k-(k-b)*.3,k,16),bez(k,k+(k-b)*.3+[0,0],h-[0,o.get('ease',.14)],h,24),bez(h,h+[0,.065],w-[(w-h)[0]*.35,.06],w,16)); p0,k1,b1=map(np.array,ins); inn=join(bez(p0,p0+[.018,-o.get('fall',.09)],k1+(k1-b1)*.35,k1,24),bez(k1,k1+(b1-k1)*.35,b1-(b1-k1)*.35,b1,16)); r=o['slant'][0 if front else 1]*4/3; return cr,inn,side,poly(w,c[0]),bez(b1,b1+(b-b1)*.3+[0,r],b-(b-b1)*.3+[0,r],b,24)
     for s in 'LR':
         for front in (True,False):
             cr,inn,side,waist,hem=leg(front); cu=[('crotch',cr),('inseam',inn),('hem',hem),('side',side),('waist',waist)]
@@ -911,7 +928,7 @@ def sim_trousers(pt,B,fabs,gap,cut=None,h=(.015,.009,.0058),layers=(),log='',han
     t0=time.time(); layers=[tuple(q[thin(l_[0],.0045)] for q in l_) for l_ in (layered(l,bool(cut)) for l in layers)]; cut=cut or trouser_man; lay=lambda *b:Collider(*b,layers=layers); say=lambda k,C:print(log,k,C.M.ng,round(time.time()-t0),'s speed',round(float(np.linalg.norm(C.v,axis=1).mean()),4),flush=True)
     def tug(C,k):
         """A hand at each hem that draws the leg down straight, no further than the pattern has it, with k times its weight: what is caught on the calf or the shoe would stay there and bulge over the shin."""
-        M=C.M; m=(M.pid<len(pt.panels)-1)&(M.uv[:,1]<.13); q=np.zeros(M.ng); y=np.full(M.ng,9.); q[M.g[m]]=9.8*k; y[M.g[m]]=M.uv[m,1]; C.pull=(q,y); return C
+        M=C.M; m=(M.pid<len(pt.panels)-1)&(M.uv[:,1]<pt.o.get('grip',.13)); q=np.zeros(M.ng); y=np.full(M.ng,9.); q[M.g[m]]=9.8*k; y[M.g[m]]=M.uv[m,1]; C.pull=(q,y); return C
     sp=.055; span=(-.1,1.15); legs=lambda k:(lambda b:tuple(q[b[2]<.3] for q in b))(B.samples(spread(B.P,k),span)); band=len(pt.panels)-1; M=build(pt,h[0]); W=turned(pt,M,cut) if cut else M; C=Cloth(W,place_trousers(pt,M,B,sp),fabs,gap,thick=.007); on=np.unique(M.g[M.pid==band]); yb=C.x[on,1].copy(); open_=Collider(*legs(sp))
     tug(C,pull)
     for i in range(10): C.run(open_,.05,dt=1/2000,g=0,drag=30,selfc=False,mu=0,wind=1.5); C.x[on,1]=yb; C.v[on,1]=0
@@ -1081,6 +1098,11 @@ def shoe_fit(B,b,g):
     P=g['P']; O=P.copy(); D=((b.P-B.P)[g['bindIdx'].astype(int)]*g['bindWgt'][...,None]).sum(1); w=smooth(.055,.10,P[:,1])[:,None]
     for s in (1,-1): f=B.used[(B.P[B.used,0]*s>0)&(B.P[B.used,1]<.09)]; X=np.c_[B.P[f],np.ones(len(f))]; A_=np.linalg.lstsq(X,(b.P-B.P)[f],rcond=None)[0]; m=P[:,0]*s>0; O[m]+=(np.c_[P[m],np.ones(m.sum())]@A_)*(1-w[m])+D[m]*w[m]
     return O
+def make_shorts(B,a):
+    pt=trouser_pattern(SHORTS); fabs=[BAND if p.part else SHELL for p in pt.panels]; gap=[.0035]*len(pt.panels); M,x,xF=sim_cached(a,'shorts',lambda **k:drape(lambda b,c:sim_trousers(pt,b,fabs,gap,cut=c,log='shorts'+(' woman' if c else ' man')),B,trouser_cut,**k),pt,.0058)
+    pt.styles={'inseam':1,'crotch':1,'side':1,'hem':3,('band','seam'):1,'waist':1}; o=dict(id='shorts',h=.0145,fine={'hem':.010,'waist':.012},thick={0:.0011,1:.0030},hem_k=1.7,hems={(p,'hem'):.02 for p in('fL','bL','fR','bR')}); op=lambda x:[(np.concatenate([loop(pt,M,x,p+s,'hem') for p in 'fb']),.045) for s in 'LR']+[(loop(pt,M,x,'band','free'),.03)]
+    g=both(pt,B,M,x,xF,o,op); y=B[1].P[:,1]; g['hidden'][B[0].used[(y[B[0].used]>.69)&(y[B[0].used]<.98)&(B[0].W[B[0].used][:,8:].sum(1)<.3)]]=1      # where the thighs touch they press through the inner seam
+    bake_map(pt,g,M,x,xF,1024,f'{OUT}/shorts.jpg'); save(g,dict(kind='bottom',map='shorts.jpg'),'shorts'); return g
 def under(a,ids=('jeans',)):
     """Already finished garments that the next one has to lie over: points and normals on the man's and the woman's body."""
     r=[]
@@ -1105,11 +1127,12 @@ def shirt_pattern():
     return pt
 TOPS=dict(   # what each top is cut from and how the woman's version differs: half width of a panel at some heights, end of the shoulder seam
     sweatshirt=dict(lie=dict(keep=.25,slope=.05,level=.3),pattern=lambda:top_pattern(SWEAT),fabs=ribs(SW,RB),gap=ribs(.0035,.0045),cut=top_cut(SWEAT,[(.878,.274),(.95,.258),(1.10,.220),(1.216,.254)],tip=.188,sleeve=.88,cuff=.90,rib=1.03,sway=.044)),
+    singlet=dict(lie=dict(keep=.3,slope=.05,level=.6,top=1.20),pattern=lambda:singlet_pattern(SINGLET),fabs=lambda pt:[SG]*2,gap=lambda pt:[.0035]*2,cut=top_cut(SINGLET,[(.842,.262),(.95,.246),(1.10,.212),(1.232,.238)],tip=.120,sway=.03),sim=dict(cling=.15)),
     tee=dict(lie=dict(keep=.25,slope=.12,level=.6),pattern=lambda:top_pattern(TEE),fabs=ribs(TS_,TR),gap=ribs(.0034,.0040),sim=dict(cling=.16),cut=top_cut(TEE,[(.838,.268),(.93,.261),(1.10,.223),(1.224,.251)],front=.060,seat=.028,tip=.180,sleeve=.86,long=1.,sway=.024,short=.034)),
     turtleneck=dict(lie=dict(keep=.25,slope=.05,level=.3),pattern=lambda:top_pattern(KNIT),fabs=ribs(KN,KR),gap=ribs(.0032,.0042),cut=top_cut(KNIT,[(.876,.274),(.95,.257),(1.10,.220),(1.226,.249)],tip=.182,sleeve=.88,cuff=.92,rib=1.04,sway=.048,short=.012)),
     shirt=dict(lie=dict(keep=.25,slope=.12,level=.6),pattern=shirt_pattern,fabs=lambda pt:[PS if p.part==2 else PO for p in pt.panels],gap=lambda pt:[.004 if p.part==2 else .003 for p in pt.panels],sim=dict(cling=.28),cut=top_cut(SHIRT,[(.806,.276),(.93,.262),(1.10,.226),(1.216,.256)],tip=.186,sleeve=.89,cuff=.92,seat=.022,sway=.030,short=.035,front=.050)),
     hoodie=dict(lie=dict(keep=.25,slope=.05,level=.3),pattern=lambda:top_pattern(dict(HOODIE)),fabs=lambda pt:[RB if p.part==RIB else HD if p.name.startswith('hood') else SW for p in pt.panels],gap=lambda pt:[.0045 if p.part==RIB else .0055 if p.name.startswith('hood') else .0035 for p in pt.panels],sim=dict(thick=.0052,hang=1.2),cut=top_cut(HOODIE,[(.872,.282),(.95,.266),(1.10,.231),(1.216,.260)],tip=.192,sleeve=.88,cuff=.90,rib=1.04,neck=1.,sway=.044)))
-MAKERS={k:globals()['make_'+k] for k in 'sneakers jeans chinos sweatshirt tee turtleneck shirt hoodie'.split()}   # from the inside out
+MAKERS={k:globals()['make_'+k] for k in 'sneakers jeans chinos shorts sweatshirt tee singlet turtleneck shirt hoodie'.split()}   # from the inside out
 
 # ====================================================================== fabric tiles: RG tangent normal, B height, A yarn colour variation (denim: white weft showing)
 TS=512
