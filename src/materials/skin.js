@@ -95,11 +95,14 @@ void surface(inout Out o){
  /* ---- fine skin: head UV near and above the seam, body UV below ---- */
  vec2 hq=head?vUV:vec2(su,${RIM_V}-rimD*2.05),hx=head?ux:vec2(aD.x*.9802,-dD.x*2.05),hy=head?uy:vec2(aD.y*.9802,-dD.y*2.05);float bw=head?0.:smoothstep(.015,.05,rimD);
  float mmpp=1e3*length(toV)/uCam.w,far_=smoothstep(.9,1.5,mmpp),lift=mix(1.,2.8,smoothstep(.12,.34,mmpp)); /* mm of skin per pixel. A pixel of the whole face is wider than a pore and takes most of the relief away, the smoothing over several pictures again half of the rest: what is left, groups of pores and cells, is lifted as much. From afar only the roughness remains */
+#ifdef PICTURE
+ lift=1.; /* a 3D file keeps the true depth */
+#endif
  vec3 gF=vec3(0),fs=vec3(0,.043,0);if(bw<1.&&far_<1.){vec3 a=gu,b=gv;if(!head){a=(r1*hx.x+r2*hy.x)/det;b=(r1*hx.y+r2*hy.y)/det;}fs=mix(fineSkin(hq,hx,hy,a,b,gF),fs,far_);gF*=1.-far_;}
  if(bw>0.){float hand=smoothstep(.18,.21,abs(vRest.x))*(1.-smoothstep(.80,.90,vRest.y)),w3=mix(.35,1.15,hand);vec4 m2=net(vUV*104.,ux*104.,uy*104.),m3=net(vUV*39.+.3,ux*39.,uy*39.);m2+=vec4(m3.xy*w3/lift,m3.z*w3,m3.w*w3*w3); /* wider furrows, strongest on the hands; they need no lift */
   gF=mix(gF,du*m2.x+dv*m2.y,bw);fs=mix(fs,m2.zwy*vec3(.25,1,0),bw);}
  /* as strong as this person's own relief is rough around here, so a smooth face stays smooth */
- float own=head?mix(1.,clamp(pow(sqrt(textureLod(tDet,TUV(vUV),6.).a)/.0125,.5),.75,1.4),reach):1.,pore=uS1.x*mix(1.,own*mix(1.,.75,M1.b),reach)*skinny*(1.-nail),dent=fs.x*pore*own; /* dent: how dark the pores are */
+ float own=head?mix(1.,clamp(pow(sqrt(textureLod(tDet,TUV(vUV),6.).a)/.0125,.5),.75,1.4),reach):1.,pore=uS1.x*mix(1.,own*mix(1.,.75,M1.b),reach)*skinny*(1.-nail),dent=fs.x*pore*min(own,1.);dent/=1.+2.*max(dent,0.); /* dent: how dark the pores are. Rough skin has deeper ones, not blacker ones */
  vec4 li=vec4(0);if(head&&lips>.01){vec2 w=(vUV-vec2(${LIP[0]},${LIP[1]}))/vec2(${LIP[2]},${LIP[3]}),x=ux/vec2(${LIP[2]},${LIP[3]}),y=uy/vec2(${LIP[2]},${LIP[3]});if(min(min(w.x,w.y),min(1.-w.x,1.-w.y))>0.){li=textureGrad(tLips,TUV(w),vec2(x.x,-x.y),vec2(y.x,-y.y));li.xy=li.xy*2.-1.;li.w=max(li.w-dot(li.xy,li.xy),0.);
   float k=lips*(1.-.8*inner)*mix(.6,1.,uS1.y)*(1.-.45*saturate(.5*(uExprB.x+uExprB.y)));li*=vec4(vec3(k),k*k);}} /* a smile stretches the grooves flat */
  gF=gF*pore*lift+${LIPMM}*(li.x*gu+li.y*gv);vec3 gR=hs.x*gu+hs.y*gv;gR*=min(1.,1.1/max(length(gR),1e-4));
@@ -107,7 +110,7 @@ void surface(inout Out o){
  oil=saturate(oil+(un.z*.14-dent*.8)*skinny); /* pores do not shine, and the skin between them is not evenly greasy */
  vec3 Ns=normalize(Ng-(gR+gF)*relOn),Nd=normalize(Ng-(gR*.8+gF*.7)*relOn),Nr=normalize(Ng-(gR*.62+gF*.35)*relOn);
  float bv=dot(Ns,V);if(bv<.04)Ns=normalize(Ns+V*(.04-bv));
- var=(var+fs.y*.5*pore*pore+li.w)*relOn+min(.25*(dot(nx,nx)+dot(ny,ny)),.12);
+ var=(var+fs.y*.5*pore*pore/max(own*own,1.)+li.w)*relOn+min(.25*(dot(nx,nx)+dot(ny,ny)),.12);
  float cavity=clamp(1.+min(cav,.12)*1.6-dent*.6-li.z*.22,.45,1.1);
  vec3 Nc=normalize(Ng-(gR*1.5+gF*(.4+.4/lift))*relOn);float dig=mix(1.,cavity*(cavity+dent*.45),relOn); /* a sculptor's emphasis: lines have to read without colour */
  if(uLayA.y>8.){clay(o,Nc,P,vec3(.42)*dig);return;} /* sculpted clay before any colour arrives */

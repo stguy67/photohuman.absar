@@ -32,6 +32,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `bake_geometry.py` (with `bodykit.py`, `bodyshape.py`, `rimfade.py`, `gnmio.py`) | `assets/human.*`: mesh, skeleton, expressions, face and body sliders |
 | `bodymix.py` | adds to `assets/human.*` the shapes that belong to several sliders together: a man's chest, also a heavy and a strong one. Its tables are centimetres at given places; it needs only numpy and scipy, changes nothing else in the files and may be run again at any time. `bake_geometry.py` runs it by itself |
 | `bake_skin.py`, `bake_eyes.py`, `bake_teeth.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
+| `bake_fine.py` | `assets/tex/skin_fine.webp`, `skin_lips.webp`, `skin_lines.webp`: pores, fine lines, uneven colour, the grooves of the lips, and which of it lies where on the head. `--look folder` also writes the tiles as one would see them |
 | `bake_garments.py` | `assets/garments/*` and the fabric tiles; `--sheet` makes only the coarse sheets for moving cloth (`<id>_sim.bin`) from the finished tops, in seconds |
 | `bake_env.py` | `assets/env/<id>.bin`, `index.json`: the light of the rooms |
 | `bake_rooms.py`, `solids.py`, `rooms.json` | `assets/env/<id>_room.*`, `<id>_floor.webp`: what the camera sees of the rooms |
