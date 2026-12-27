@@ -12,7 +12,7 @@ from collections import defaultdict
 from scipy.spatial import cKDTree, Delaunay
 import numba as nb
 ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'); A=os.path.join(ROOT,'assets'); OUT=os.path.join(A,'garments')
-rng=np.random.default_rng(7); B_META=json.load(open(f'{A}/human.json')); B_STANCE=B_META.get('stance',1); B_MIX=[q['name'] for q in B_META.get('bodyMix',[]) if [*q['of']]==['figure']]      # B_MIX: shapes the ordinary man has beyond the slider
+rng=np.random.default_rng(7); B_META=json.load(open(f'{A}/human.json')); B_STANCE=B_META.get('stance',1); B_MIX=[q['name'] for q in B_META.get('bodyMix',[]) if [*q['of']]==['figure'] and not q.get('skin')]      # B_MIX: shapes the ordinary man has beyond the slider
 def cr2(a,b): return a[...,0]*b[...,1]-a[...,1]*b[...,0]
 def norm(v): return v/(np.linalg.norm(v,axis=-1,keepdims=True)+1e-12)
 def smooth(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
@@ -30,7 +30,7 @@ class Body:
         s.F=np.concatenate([rG[g('idx_skinHead')].reshape(-1,3),rG[g('idx_skinBody')].reshape(-1,3)]); s.F=s.F[s.region[s.F][:,:,7].min(1)>0] # outer skin only
         s.W=np.zeros((len(s.P),16)); si,sw=g('skinIdx'),g('skinWgt')/255.
         for k in range(4): np.add.at(s.W,(np.arange(len(s.P)),si[:,k]),sw[:,k])
-        s.W/=s.W.sum(1,keepdims=True); s.used=np.unique(s.F); s.bodyDelta=g('bodyDelta'); s.bodyJoint=g('bodyJoint'); s.mix=[(q['of'],d) for q,d in zip(m.get('bodyMix',[]),g('mixDelta'))] if m.get('bodyMix') else []; s.mixIdx=g('mixIdx').astype(int) if s.mix else None
+        s.W/=s.W.sum(1,keepdims=True); s.used=np.unique(s.F); s.bodyDelta=g('bodyDelta'); s.bodyJoint=g('bodyJoint'); s.mix=[(q['of'],d) for q,d in zip(m.get('bodyMix',[]),g('mixDelta')) if not q.get('skin')] if m.get('bodyMix') else []; s.mixIdx=g('mixIdx').astype(int) if s.mix else None
         F=s.F; s.sb=np.concatenate([np.c_[s.used,s.used,s.used],F,np.c_[F[:,0],F[:,1],F[:,1]],np.c_[F[:,1],F[:,2],F[:,2]],np.c_[F[:,2],F[:,0],F[:,0]]])  # collision samples: corners, centres, edge middles
         s.sb=np.unique(np.sort(s.sb,1),axis=0); s.sb=s.sb[thin(s.P[s.sb].mean(1),.0045)]; s.N=s.normals(s.P)
     def at(s,**k):
@@ -834,6 +834,79 @@ def make_singlet(B,a):
     pt,M,x,xF=draped(a,'singlet',B); E=[(p,c) for p in('front','back') for c in('neck','armL','armR','hem')]; pt.styles={k:3 for k in E}
     o=dict(id='singlet',h=.0108,fine={'neck':.0062,'armL':.007,'armR':.007,'hem':.0105},thick={JERSEY:.0012},hem_k=1.7,hems={(p,c):.02 if c=='hem' else .008 for p,c in E}); both_=lambda x,c:np.concatenate([loop(pt,M,x,p,c) for p in('front','back')]); op=lambda x:[(both_(x,'neck'),.03),(both_(x,'armL'),.045),(both_(x,'armR'),.045),(both_(x,'hem'),.05)]; return top_done(pt,B,M,x,xF,o,op)
 
+# ---- halter dresses. They are not sewn round raised arms like a top: stretch cloth starts wrapped round the body, a little too tight across and too long downwards (ruched), and only has to settle
+MINI=dict(hem=.640,flare=[(.64,1.)],v=[(1.435,.068),(1.40,.068),(1.34,.066),(1.28,.054),(1.235,.040),(1.20,.029),(1.165,.024),(1.135,.021),(1.118,.012),(1.114,0)],ruche=1.03,folds=.0030)
+GOWN=dict(hem=.045,flare=[(.045,1.62),(.20,1.36),(.36,1.14),(.50,1.),(.64,1.)],v=[(1.435,.068),(1.40,.072),(1.34,.071),(1.28,.059),(1.235,.043),(1.20,.024),(1.172,0)],ruche=1.02,folds=.0018)
+ST=dict(rho=.17,stretch=4e-3,squash=6e-3,bend=1.4e-5); D_ARM=[(1.235,.250),(1.250,.215),(1.275,.180),(1.310,.148),(1.345,.124),(1.385,.105),(1.435,.088)]; D_BACK=1.165; D_W=.25; D_NAPE=.110      # front edge at the arm: height, width (ends below the ridge of a woman's shoulder, from there on it is the strap that lies on the skin; starts well below the armpit: any higher and the arm pushes the seam into a fold); top of the back; half width of a panel; half length of the strap behind the neck
+def dress_pattern(o):
+    """Two panels and a strap round the nape. Panel coordinates: y is the height on the body, x the share of the way from the middle to the side seam (times D_W); above the armpit x is simply the width."""
+    pt=Pattern(); pt.o=o; yH=o['hem']; yU=D_ARM[0][0]
+    from scipy.interpolate import PchipInterpolator as Q; v=np.array(o['v'][::-1]); t=np.r_[0,np.cumsum(np.hypot(*np.diff(v,axis=0).T))]; k=np.linspace(0,t[-1],60); nk=np.c_[Q(t,v[:,1])(k),Q(t,v[:,0])(k)]; nk[0,0]=0; nk=nk[::-1]      # from the strap down to the middle
+    a=np.array(D_ARM); k=np.linspace(yU,a[-1,0],50); arm=np.c_[Q(a[:,0],a[:,1])(k),k]; side=poly([D_W,yH],[D_W,yU]); sh=poly(arm[-1],nk[0])
+    pt.add(Panel('front',[('hem',poly([-D_W,yH],[D_W,yH])),('sideL',side),('armL',arm),('shL',sh),('neck',join(nk,flipx(nk))),('shR',flipx(sh)),('armR',flipx(arm)),('sideR',flipx(side))]))
+    top=bez([D_W,yU],[D_W*.72,yU-.012],[D_W*.45,D_BACK],[0,D_BACK],40); pt.add(Panel('back',[('hem',poly([-D_W,yH],[D_W,yH])),('sideR',side),('top',join(top,flipx(top))),('sideL',flipx(side))]))
+    w=plen(sh)/2; l=D_NAPE; pt.add(Panel('strap',[('low',poly([-l,-w],[l,-w])),('endR',poly([l,-w],[l,w])),('up',poly([l,w],[-l,w])),('endL',poly([-l,w],[-l,-w]))]))
+    pt.sew+=[(('front','sideL'),('back','sideL'),True),(('front','sideR'),('back','sideR'),True),(('front','shL'),('strap','endL'),True),(('front','shR'),('strap','endR'),True)]; return pt
+def dress_place(pt,M,B,gap=.0045):
+    """Where every panel vertex lies on this body to begin with."""
+    from scipy.spatial import ConvexHull; from scipy.ndimage import gaussian_filter1d; from scipy.interpolate import LinearNDInterpolator,NearestNDInterpolator
+    o=pt.o; u=B.used; P=B.P[u]; arm=B.W[u][:,[9,10,11,13,14,15]].sum(1); body=P[arm<.25]; NA=240; an=np.linspace(-np.pi,np.pi,NA+1)[:-1]; D=np.c_[np.sin(an),np.cos(an)]; ys=np.arange(.02,1.302,.01); F=B.F[(B.W[B.F][:,:,[9,10,11,13,14,15]].sum(-1)<.25).all(1)]; H=[]; c0=np.array([0.,.01])
+    for y in ys:      # outline of the body as cloth spans it, at every height: a convex curve, as distance from an axis by direction
+        q=[]
+        for i,j in ((0,1),(1,2),(2,0)): a,b=B.P[F[:,i]],B.P[F[:,j]]; k=(a[:,1]-y)*(b[:,1]-y)<0; t=((y-a[k,1])/(b[k,1]-a[k,1]))[:,None]; q.append((a[k]*(1-t)+b[k]*t)[:,[0,2]])
+        q=np.concatenate(q)-c0; h=q[ConvexHull(q).vertices]; h2=np.roll(h,-1,0); e=h2-h; n=np.c_[e[:,1],-e[:,0]]; d=(n*h).sum(1); H.append(np.min(np.where(D@n.T>1e-9,d/np.maximum(D@n.T,1e-9),9),axis=1))
+    H=gaussian_filter1d(gaussian_filter1d(np.array(H),1.0,axis=0,mode='nearest'),1.2,axis=1,mode='wrap')+gap; knee=np.argmin(abs(ys-.52)); fl=np.interp(ys,*np.array(o['flare']).T)
+    for j in range(knee): H[j]=(.5*H[knee]+.5*np.maximum(H[j],H[knee]*.8))*fl[j] if o['hem']<.4 else H[j]
+    C=np.stack([H*D[:,0]+c0[0],np.broadcast_to(ys[:,None],H.shape),H*D[:,1]+c0[1]],-1); s=np.linalg.norm(np.roll(C,-1,1)-C,axis=-1); X=np.zeros((len(M.uv),3)); names=[p.name for p in pt.panels]
+    f0=NA//2; quarter=NA//4      # direction 0 is the front; the side seams sit at plus and minus 90 degrees
+    def ring(side,x,y):      # share x of the way from the middle (front or back) to the side seam, along the curve
+        r=np.zeros((len(x),3)); fy=np.clip((y-ys[0])/.01,0,len(ys)-1.001); j0=fy.astype(int); w=fy-j0
+        for j,wj in ((j0,1-w),(j0+1,w)):
+            for jj in np.unique(j):
+                m=j==jj; ii=(f0+np.arange(-quarter,quarter+1)) if side else np.arange(-quarter,quarter+1)%NA; c=C[jj][ii]; L=np.r_[0,np.cumsum(np.linalg.norm(np.diff(c,axis=0),axis=1))]; mid=L[quarter]; xx=x[m]; t=np.where(xx<0,mid*(1+xx),mid+(L[-1]-mid)*xx); r[m]+=wj[m][:,None]*np.stack([np.interp(t,L,c[:,k]) for k in range(3)],1)
+        return r
+    fr=B.N[u][:,2]>.05; fs=P[fr&(P[:,1]>1.15)&(P[:,2]>-.03)]; lin,ner=LinearNDInterpolator(fs[:,:2],fs[:,2]),NearestNDInterpolator(fs[:,:2],fs[:,2])
+    for i,n in enumerate(names):
+        m=M.pid==i; x,y=M.uv[m,0],M.uv[m,1]
+        if n in('front','back'):
+            A_=ring(n=='front',x/D_W,np.minimum(y,1.30))
+            if n=='front':
+                x=np.sign(x)*np.where(abs(x)>.11,.11+(abs(x)-.11)*.35,abs(x)); z=lin(x,y); z=np.where(np.isfinite(z),z,ner(x,y))+.008; w=smooth(1.255,1.315,y)[:,None]; A_=A_*(1-w)+np.c_[x,y,z]*w
+            X[m]=A_
+        else:      # round the back of the neck, from one end of the front to the other
+            e=X[M.curve[('front','shL')]].mean(0); nk=P[(abs(P[:,1]-1.495)<.012)&(P[:,2]<.06)]; back=nk[abs(nk[:,0])<.02,2].min()-.004; K=61; th=np.linspace(-1,1,K)*np.pi/2; c=np.c_[-np.sin(th)*e[0],e[1]+(1.495-e[1])*np.cos(th),e[2]+(back-e[2])*np.cos(th)]; near=u[(P[:,1]>1.38)&(P[:,1]<1.58)]; T_=cKDTree(B.P[near])
+            def lift(c,g):      # out of the skin along its normal, g above it
+                d,q=T_.query(c,k=4); w_=1/(d+1e-4); w_/=w_.sum(1,keepdims=True); n_=norm((B.N[near[q]]*w_[...,None]).sum(1)); h_=((c-(B.P[near[q]]*w_[...,None]).sum(1))*n_).sum(1); return c+n_*np.maximum(g-h_,0)[:,None],n_
+            for _ in range(600):      # a string pulled tight round the neck: it lies on the skin and leaves the shoulder without a corner
+                c[1:-1]=.5*c[1:-1]+.25*(c[:-2]+c[2:]); c[K//2,1]=1.495; c[1:-1]=lift(c,.0035)[0][1:-1]
+            n_=lift(c,.0035)[1]
+            for _ in range(8): n_[1:-1]=norm(n_[1:-1]*.5+.25*(n_[:-2]+n_[2:]))
+            t_=norm(np.gradient(c,axis=0)); wd=norm(np.cross(n_,t_)); wd*=np.where((wd*wd[K//2]).sum(1)<0,-1,1)[:,None]*np.sign(wd[K//2,1]); l=np.r_[0,np.cumsum(np.linalg.norm(np.diff(c,axis=0),axis=1))]; at=(x/D_NAPE+1)/2*l[-1]; f_=lambda a:np.stack([np.interp(at,l,a[:,k]) for k in range(3)],1)
+            for side,k in (('shL',l/l[-1]),('shR',1-l/l[-1])): q=X[M.curve[('front',side)]]; q=q[np.argmin(abs(q[:,0]))]-q[np.argmax(abs(q[:,0]))]; w_=smooth(0,.42,k)[:,None]; wd=norm(wd*w_+norm(q)*(1-w_))      # it leaves the front lying flat on the shoulder and turns upright along the neck
+            X[m]=lift(f_(c)+norm(f_(wd))*y[:,None],.003)[0]; print('strap',round(l[-1],3),'m round',flush=True)
+    return merge_mean(M,X)
+def sim_dress(pt,B,h=(.0095,.0050),log=''):
+    t0=time.time(); o=pt.o; fabs=[ST]*3; gap=[.0030]*3; col=Collider(*B.samples(B.P,(.02,1.54))); M=build(pt,h[0]); x=dress_place(pt,M,B); x0=x
+    def cloth(M,x,ref,thick):
+        """Rest lengths come from the body: tight across, long downwards where it is ruched, most at the side seams."""
+        C=Cloth(M,x,fabs,gap,thick=thick); d=ref[C.ei[:,0]]-ref[C.ei[:,1]]; l=np.linalg.norm(d,axis=1); v=np.abs(d[:,1])/np.maximum(l,1e-9); uv=np.zeros((M.ng,2)); uv[M.g]=M.uv; st=np.zeros(M.ng,bool); st[M.g[M.pid==2]]=True; mid=uv[C.ei].mean(1); y=ref[C.ei].mean(1)[:,1]
+        r=(o['ruche']-1)*(.45+.55*smooth(.2,1.,np.abs(mid[:,0])/D_W))*smooth(.52,.68,y if o['hem']<.4 else y+.2)*(1-smooth(1.20,1.27,y)); tight=.955+(.045*(1-smooth(.42,.56,y)) if o['hem']<.4 else 0); up=1+(tight-1); k=np.sqrt((v*(1+r))**2+(1-v*v)*up**2); k=np.where(y>1.24,.975,k); k=np.where(st[C.ei].any(1),.96,k); C.el=l*k
+        for c in (('front','neck'),('front','armL'),('front','armR'),('back','top')): C.w[M.g[M.curve[c]]]=0      # the edges are cut to stay where they are (tape, boning): left free, the neckline slides off sideways and the back curls away from the skin
+        return C
+    C=cloth(M,x,x0,.006); C.run(col,.12,dt=1/5000,drag=40,g=0,mu=.1,selfc=False); C.run(col,.35,dt=1/5000,drag=10,mu=.5); print(log,'coarse',C.M.ng,round(time.time()-t0),'s',flush=True)
+    N=build(pt,h[1]); y=transfer(M,C.x,N); C=cloth(N,y,dress_place(pt,N,B),.0036); C.run(col,.08,dt=1/8000,drag=40,mu=.5); C.run(col,.40,dt=1/8000,drag=9,mu=.55); C.run(col,.10,dt=1/10000,drag=50,mu=.8); print(log,'hung',C.M.ng,round(time.time()-t0),'s, height',C.x[:,1].min().round(3),C.x[:,1].max().round(3),'speed',round(float(np.linalg.norm(C.v,axis=1).mean()),4),flush=True); return C.x
+def ruched(pt,M,x,a):
+    """Gathers: soft folds across the body, deepest at the side seams, where the cloth is drawn together. a: depth, m."""
+    u=np.zeros((M.ng,2)); u[M.g]=M.uv; s=np.abs(u[:,0])/D_W; y=u[:,1]; bk=np.zeros(M.ng); bk[M.g[M.pid==1]]=1.; t=np.zeros(M.ng,bool); t[M.g[M.pid==2]]=True; f=np.zeros(M.ng)
+    for k,(l,q,b) in enumerate(((.034,.9,1.),(.021,1.7,.8),(.013,2.6,.4))): p=2*np.pi*(y+.010*np.sin(q*6*u[:,0]+k*2+bk*(1-s)*3)+.006*np.sin(y*31+k))/l; f+=b*(np.abs(np.cos(p/2))**.7*2-1.2)*(.6+.4*np.sin(y*23*q+k*1.7))
+    lo=pt.o['hem']; w=(.25+.75*smooth(.25,1.,s))*(1-smooth(1.13,1.20,y))*(smooth(lo+.015,lo+.05,y) if lo>.4 else smooth(.56,.70,y))*~t; return x+vnormals(x,M.T)*(a*.5*(f+.6)*w)[:,None]
+def make_dress(id,o,B,a):
+    pt=dress_pattern(o); M,x,xF=sim_cached(a,id,lambda **k:drape(lambda b,c:sim_dress(pt,b,log=id+(' woman' if c else ' man')),B,True,**k),pt,.0050); x,xF=(ruched(pt,M,q,o['folds']) for q in (x,xF)); E=[('front','neck'),('front','armL'),('front','armR'),('front','hem'),('back','hem'),('back','top'),('strap','low'),('strap','up')]; pt.styles={k:3 for k in E}|{'shL':0,'shR':0,'endL':0,'endR':0}
+    q=dict(id=id,h=.0125 if o['hem']>.4 else .0165,smooth=2,clear=.0026,fine={'neck':.0062,'armL':.007,'armR':.007,'top':.008,'low':.007,'up':.007,'hem':.0115},thick={JERSEY:.0012},hem_k=1.7,hems={(p,c):.016 if c=='hem' else .007 for p,c in E}); L=lambda x,*k:np.concatenate([loop(pt,M,x,*i) for i in k])
+    op=lambda x:[(L(x,('front','neck')),.022),(L(x,('front','armL'),('front','armR'),('back','top')),.024),(L(x,('strap','low'),('strap','up')),.03),(L(x,('front','hem'),('back','hem')),.05)]; g=both(pt,B,M,x,xF,q,op); bake_map(pt,g,M,x,xF,1536,f'{OUT}/{id}.jpg'); save(g,dict(kind='top',hem=lowest(op(x),op(xF)),map=id+'.jpg'),id); return g
+def make_minidress(B,a): return make_dress('minidress',MINI,B,a)
+def make_gown(B,a): return make_dress('gown',GOWN,B,a)
+
 KNIT=dict(w=.262,w_hem=.254,hem=.876,under=1.226,hps=(.082,1.482),tip=(.214,1.449),arm_x=.200,neck_f=1.385,neck_b=1.458,back_dy=-.004,bicep=.355,sleeve=.520,wrist=.20,hem_rib=dict(h=.055,len=.92),cuff=dict(h=.06,len=.175),collar=dict(h=.066,scale=(1.,.90)))
 KN=dict(rho=.27,stretch=3e-3,squash=5e-3,bend=2.2e-5); KR=dict(rho=.32,stretch=5e-3,squash=4e-3,bend=4e-5)
 def make_turtleneck(B,a):
@@ -1132,7 +1205,7 @@ TOPS=dict(   # what each top is cut from and how the woman's version differs: ha
     turtleneck=dict(lie=dict(keep=.25,slope=.05,level=.3),pattern=lambda:top_pattern(KNIT),fabs=ribs(KN,KR),gap=ribs(.0032,.0042),cut=top_cut(KNIT,[(.876,.274),(.95,.257),(1.10,.220),(1.226,.249)],tip=.182,sleeve=.88,cuff=.92,rib=1.04,sway=.048,short=.012)),
     shirt=dict(lie=dict(keep=.25,slope=.12,level=.6),pattern=shirt_pattern,fabs=lambda pt:[PS if p.part==2 else PO for p in pt.panels],gap=lambda pt:[.004 if p.part==2 else .003 for p in pt.panels],sim=dict(cling=.28),cut=top_cut(SHIRT,[(.806,.276),(.93,.262),(1.10,.226),(1.216,.256)],tip=.186,sleeve=.89,cuff=.92,seat=.022,sway=.030,short=.035,front=.050)),
     hoodie=dict(lie=dict(keep=.25,slope=.05,level=.3),pattern=lambda:top_pattern(dict(HOODIE)),fabs=lambda pt:[RB if p.part==RIB else HD if p.name.startswith('hood') else SW for p in pt.panels],gap=lambda pt:[.0045 if p.part==RIB else .0055 if p.name.startswith('hood') else .0035 for p in pt.panels],sim=dict(thick=.0052,hang=1.2),cut=top_cut(HOODIE,[(.872,.282),(.95,.266),(1.10,.231),(1.216,.260)],tip=.192,sleeve=.88,cuff=.90,rib=1.04,neck=1.,sway=.044)))
-MAKERS={k:globals()['make_'+k] for k in 'sneakers jeans chinos shorts sweatshirt tee singlet turtleneck shirt hoodie'.split()}   # from the inside out
+MAKERS={k:globals()['make_'+k] for k in 'sneakers jeans chinos shorts sweatshirt tee singlet turtleneck shirt hoodie minidress gown'.split()}   # from the inside out
 
 # ====================================================================== fabric tiles: RG tangent normal, B height, A yarn colour variation (denim: white weft showing)
 TS=512
