@@ -62,6 +62,7 @@ void surface(inout Out o){
  vec3 R=reflect(-V,N);float vis=lipVis(p,R*Rh,.10+rough)*mix(bao,1.,.35)*mix(1.,sao,.3)*shade;vec2 e=envBRDF(rough,NoV);
  vec3 sp=envSpecular(R,rough)*vis*specShadow(R,rough,sh)+D0*vec3(.10,.045,.04)*(1.-vis)*sky;o.specular=sp*(f0*e.x+e.y*.8)+K;
  o.diffuse=D;o.sss=sss;o.albedo=alb;o.N=N;
+ o.rough=rough;o.open=mix(bao,1.,.5)*mix(.5,1.,smoothstep(0.,.15,sky))*(tooth?1.25:1.);
  if(on<1.){Out c=o;clay(c,N0,vP,grey);o.specular=mix(c.specular,o.specular,on);o.diffuse*=on;}
 }`;
 export async function createMouth(engine, data) {

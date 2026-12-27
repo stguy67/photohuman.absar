@@ -139,7 +139,7 @@ void surface(inout Out o){
  float sss=mix(1.,.55,lips)*mix(1.,.6,lid)*mix(1.,.7,thin)*(1.-.6*nail)*(1.-.4*wet);
  if(skinOn>=1.){o.diffuse=dif;o.sss=sss;o.specular=spc;o.albedo=alb;}
  else{clay(o,Nc,P,vec3(.42)*dig);o.specular=mix(o.specular,spc,skinOn);o.diffuse=dif*skinOn;o.albedo=mix(o.albedo,alb,step(1e-4,skinOn));o.sss=sss*step(.5,skinOn);}
- o.N=Ns;
+ o.N=Ns;o.rough=mix(rA,rB,mixB);o.open=open_*mix(1.,cavity,.5);
 }`;
 
 /* Quad edges as screen-space ribbons: hidden by the depth prepass, darkens what the surface pass wrote. */

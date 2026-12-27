@@ -12,6 +12,7 @@
 - **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it in one of eight voices, with matching lips.
 - **Change everything.** Face, body, skin, eyes, 17 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
 - **Render photo.** Averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
+- **Save as 3D model.** Anybody on screen can be saved as one `.glb` file with a skeleton and the 52 ARKit face shapes, for Blender, Godot, three.js and other programs that read glTF 2.0. It is in the "More" menu.
 
 | From a photo | Everyone has their own build |
 |---|---|

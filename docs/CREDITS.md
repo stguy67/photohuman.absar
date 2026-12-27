@@ -29,6 +29,10 @@ The code written for this project is under the MIT License (`LICENSE`). What com
 | Moving cloth: network | `public/nedo-48.bin` of three-drape, a network half as wide as NeDO's (29,142 weights instead of 113,574), trained by its author with NeDO's code and data (clothes of HOOD and ContourCraft, movements of VTO-Dataset, bodies of SMPL) | Apache 2.0, notice below | `assets/cloth/nedo.bin`, made by `tools/convert_nedo.py`: 16-bit instead of 32-bit numbers in another order, layer norms multiplied into the matrices behind them, otherwise unchanged |
 | Hair and skin finder for photos | [Selfie Multiclass Segmentation](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) (256 x 256) by Google, model card of 10 May 2023 | Apache 2.0 | `assets/photo/seg.tflite`, weights stored as 16-bit instead of 32-bit numbers, otherwise unchanged; run by `src/photo/segment.js` with the MediaPipe runtime above, on the device, sends nothing |
 
+## 3D models people save
+
+A file from "Save as 3D model" contains the head, body, expressions and skeleton of Google GNM v4 (Apache 2.0) and its tongue (MIT) in changed form. Both notices and the full text of the Apache licence are written into every file (`asset.copyright` and `asset.extras.licences`) and must stay when the model is passed on. The face shapes carry the names Apple's ARKit uses for them, so that other programs recognise them; nothing else in the file comes from Apple.
+
 ## Tongue of the GNM head
 
 The tongue meshes in GNM were adapted from work by Salvador Medina under the MIT License:
