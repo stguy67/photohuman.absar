@@ -900,10 +900,19 @@ def ruched(pt,M,x,a):
     u=np.zeros((M.ng,2)); u[M.g]=M.uv; s=np.abs(u[:,0])/D_W; y=u[:,1]; bk=np.zeros(M.ng); bk[M.g[M.pid==1]]=1.; t=np.zeros(M.ng,bool); t[M.g[M.pid==2]]=True; f=np.zeros(M.ng)
     for k,(l,q,b) in enumerate(((.034,.9,1.),(.021,1.7,.8),(.013,2.6,.4))): p=2*np.pi*(y+.010*np.sin(q*6*u[:,0]+k*2+bk*(1-s)*3)+.006*np.sin(y*31+k))/l; f+=b*(np.abs(np.cos(p/2))**.7*2-1.2)*(.6+.4*np.sin(y*23*q+k*1.7))
     lo=pt.o['hem']; w=(.25+.75*smooth(.25,1.,s))*(1-smooth(1.13,1.20,y))*(smooth(lo+.015,lo+.05,y) if lo>.4 else smooth(.56,.70,y))*~t; return x+vnormals(x,M.T)*(a*.5*(f+.6)*w)[:,None]
+def even_hem(P,top=.15,far=.27):
+    """The hem of a long dress touched the floor while it was draped and curls outwards at the sides. Below `top` the cloth goes on as straight as it comes down from `far`, and the hem runs level."""
+    P=P.copy(); m=np.where(P[:,1]<far)[0]; Q=P[m]; cz=Q[:,2].mean(); a=np.arctan2(Q[:,0],Q[:,2]-cz); r=np.hypot(Q[:,0],Q[:,2]-cz); y=Q[:,1]; low=np.where(y<top)[0]; band=np.where(y>=top)[0]; gap=lambda i,J:np.abs((a[J]-a[i]+np.pi)%(2*np.pi)-np.pi)
+    d=np.zeros(len(m)); dy=np.zeros(len(m)); rim=np.where(y<y.min()+.03)[0]; rim=np.array([i for i in rim if y[i]<=y[rim[gap(i,rim)<.05]].min()+.004]); h=lambda i,s:np.average(y[rim],weights=np.exp(-(gap(i,rim)/s)**2/2)+1e-12)
+    for i in low:
+        w=np.exp(-(gap(i,band)/.07)**2/2); X=np.c_[np.ones(len(band)),y[band]-top]; c=np.linalg.solve((X*w[:,None]).T@X,(X*w[:,None]).T@r[band]); u=np.exp(-(gap(i,low)/.05)**2/2-((y[low]-y[i])/.006)**2/2)
+        k=smooth(top,top-.05,y[i]); d[i]=k*(c[0]+c[1]*(y[i]-top)-(u*r[low]).sum()/u.sum()); dy[i]=(h(i,.7)-h(i,.05))*np.clip((top-y[i])/(top-h(i,.05)),0,1)
+    for _ in range(2): d[low]=[(u:=np.exp(-(gap(i,low)/.09)**2/2-((y[low]-y[i])/.005)**2/2))@d[low]/u.sum() for i in low]      # inner and outer side of the hem go the same way
+    q=(r+d)/r; P[m]=np.c_[Q[:,0]*q,y+dy,cz+(Q[:,2]-cz)*q]; return P
 def make_dress(id,o,B,a):
     pt=dress_pattern(o); M,x,xF=sim_cached(a,id,lambda **k:drape(lambda b,c:sim_dress(pt,b,log=id+(' woman' if c else ' man')),B,True,**k),pt,.0050); x,xF=(ruched(pt,M,q,o['folds']) for q in (x,xF)); E=[('front','neck'),('front','armL'),('front','armR'),('front','hem'),('back','hem'),('back','top'),('strap','low'),('strap','up')]; pt.styles={k:3 for k in E}|{'shL':0,'shR':0,'endL':0,'endR':0}
     q=dict(id=id,h=.0125 if o['hem']>.4 else .0165,smooth=2,clear=.0026,fine={'neck':.0062,'armL':.007,'armR':.007,'top':.008,'low':.007,'up':.007,'hem':.0115},thick={JERSEY:.0012},hem_k=1.7,hems={(p,c):.016 if c=='hem' else .007 for p,c in E}); L=lambda x,*k:np.concatenate([loop(pt,M,x,*i) for i in k])
-    op=lambda x:[(L(x,('front','neck')),.022),(L(x,('front','armL'),('front','armR'),('back','top')),.024),(L(x,('strap','low'),('strap','up')),.03),(L(x,('front','hem'),('back','hem')),.05)]; g=both(pt,B,M,x,xF,q,op); bake_map(pt,g,M,x,xF,1536,f'{OUT}/{id}.jpg'); save(g,dict(kind='top',hem=lowest(op(x),op(xF)),map=id+'.jpg'),id); return g
+    op=lambda x:[(L(x,('front','neck')),.022),(L(x,('front','armL'),('front','armR'),('back','top')),.024),(L(x,('strap','low'),('strap','up')),.03),(L(x,('front','hem'),('back','hem')),.05)]; g=both(pt,B,M,x,xF,q,op); bake_map(pt,g,M,x,xF,1536,f'{OUT}/{id}.jpg'); g.update({k:even_hem(even_hem(g[k])) for k in('P','PF') if o['hem']<.4}); save(g,dict(kind='top',hem=lowest(op(x),op(xF)),map=id+'.jpg'),id); return g
 def make_minidress(B,a): return make_dress('minidress',MINI,B,a)
 def make_gown(B,a): return make_dress('gown',GOWN,B,a)
 
