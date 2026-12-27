@@ -17,8 +17,8 @@ export class CameraRig {
   viewPose(v) { const E = this.eyeY(); if (v === 'body') { const top = E + .135, low = this.floor(); return { f: [0, (top + low) * .5, 0], span: (top - low) * 1.13 }; } if (v === 'chest') return { f: [0, E - .165, .03], span: .8 }; const tall = this.tall(); return { f: [0, E - .04 + tall * .42, .05], span: .39 + tall }; } // room for tall hair
   /** The lens a view comes with. The face of somebody made from a photo is seen from as far away as the photo was taken (`far` on the person, camera to eyes, metres): the closer the camera, the narrower a face looks and the larger its nose. Held between arm's length and the distance of the ordinary lens. */
   usual(v = this.view) {
-    const P = this.e.people, far = v !== 'chest' && v !== 'body' && P?.current && P.list.find(x => x.id === P.current.id)?.far; if (!far) return LENS; if (!v) return this.was ?? LENS; /* zoomed or moved by hand */
-    const { w, h } = this.rect, s = this.viewPose(v).span / 2, wide = Math.max(1, .8 * h / w), T = Math.tan(LENS * D / 2); return 2 * Math.atan(clamp(s * wide / Math.max(.45, far + .06), T, .5)) / D;
+    const P = this.e.people, far = v !== 'chest' && v !== 'body' && P?.current && P.list.find(x => x.id === P.current.id)?.far; if (!far) return LENS; const { w, h } = this.rect, a = this.viewPose('face').span, s = v ? a : this.goal.span, wide = Math.max(1, .8 * h / w), T = Math.tan(LENS * D / 2);
+    return 2 * Math.atan(lerp(clamp(s / 2 * wide / Math.max(.45, far + .06), T, .5), T, clamp((s / a - 1.02) / .9))) / D; // zoomed in by hand, the camera stays where it is and the lens gets longer
   }
   /** As long as nobody has moved the Lens slider, the lens follows the view and the person. */
   _lens(v = this.view) { const u = this.usual(v), g = this.goal; if (this.was != null && mm(g.fov) === mm(this.was)) { g.fov = u; if (this.tween) this.tween.to.fov = u; } this.was = u; return g.fov; }
