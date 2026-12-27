@@ -10,10 +10,10 @@ const DOWN = `${IO}void main(){ivec2 p=ivec2(gl_FragCoord.xy)*2,e=textureSize(t0
 const UP = `${IO}void main(){ivec2 p=ivec2(gl_FragCoord.xy);if(texelFetch(t0,p,0).a>.5){o0=texelFetch(t0,p,0);o1=texelFetch(t1,p,0);o2=texelFetch(t2,p,0);}else{o0=texture(c0,vUV);o1=texture(c1,vUV);o2=texture(c2,vUV);}}`;
 const inputs = (n, r) => ({ [n + 0]: r.tex[0], [n + 1]: r.tex[1], [n + 2]: r.tex[2] });
 
-/** Even light: every direction equally bright, no lamps, everything worn and grown. hair: let the hair keep light off itself. */
-export function evenLight(e, hair = false) {
+/** Even light: every direction equally bright, no lamps, everything worn and grown. hair: for the strand shader; shade: let the hair keep light off itself. */
+export function evenLight(e, hair = false, shade = hair) {
   const B = e.block, v = e.hairVolume; e._frame(64, 64, null); for (let i = 0; i < 9; i++) B.set('uSH', i ? [0, 0, 0, 0] : [1 / .282095, 1 / .282095, 1 / .282095, 0], i);
-  B.set('uEnvRot', [1, 0, 1, 0]).set('uFlags', [hair ? 0 : 1, 0, 0, 0]).set('uHair', [v.density, v.reach, hair && v.on ? 1 : 0, 0]).set('uLayA', [-9, -9, -9, -9]).set('uLayB', [0, 1, 1, 0]).set('uExprA', [0, 0, 0, 0]).set('uExprB', [0, 0, 0, 0]).upload();
+  B.set('uEnvRot', [1, 0, 1, 0]).set('uFlags', [hair ? 0 : 1, 0, 0, 0]).set('uHair', [v.density, v.reach, shade && v.on ? 1 : 0, 0]).set('uLayA', [-9, -9, -9, -9]).set('uLayB', [0, 1, 1, 0]).set('uExprA', [0, 0, 0, 0]).set('uExprB', [0, 0, 0, 0]).upload();
 }
 export class Baker {
   constructor(engine) { this.engine = engine; this.progs = new Map(); const gl = engine.gl, t = this.dark = { tex: gl.createTexture(), target: gl.TEXTURE_CUBE_MAP }; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(t.target, t.tex); for (let i = 0; i < 6; i++) gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255])); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(t.target, p, gl.NEAREST); this.down = new Program(gl, 'export/down', FULL_VS, DOWN); this.up = new Program(gl, 'export/up', FULL_VS, UP); }

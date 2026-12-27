@@ -42,7 +42,7 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048 } = {})
     };
     const job = (f, look, front) => ({ surface: f.s, mesh: rebuilt(gl, f.s, f.from, f.idx, f.uv), look, flat: front }), bake = async (name, list, w, h, o, opt) => { try { return await pbr(name, list, w, h, o, opt); } finally { list.forEach(j => j.mesh.free()); } };
     // joints and weights by number of the vertex in the body's or a garment's own list
-    const bound = (n, geo, P, loose) => { const J = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { const g = geo(i), e = g < H.nBody ? null : H.extras.find(x => g >= x.off && g < x.off + x.n), a = e || H.a, o = (e ? g - e.off : g) * 4, I = [], w = []; for (let k = 0; k < 4; k++) if (a.skinWgt[o + k]) { I.push(a.skinIdx[o + k]); w.push(a.skinWgt[o + k] / 255); } RIG.weigh(I, w, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], loose); pack(I, w, J, W, i); } return { J, W }; };
+    const bound = (n, geo, P, loose, soft) => { const J = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { const g = geo(i), e = g < H.nBody ? null : H.extras.find(x => g >= x.off && g < x.off + x.n), a = soft || e || H.a, o = (e ? g - e.off : g) * 4, I = [], w = []; for (let k = 0; k < 4; k++) if (a.skinWgt[o + k]) { I.push(a.skinIdx[o + k]); w.push(a.skinWgt[o + k] / 255); } RIG.weigh(I, w, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], loose); pack(I, w, J, W, i); } return { J, W }; };
     const stuck = (n, j) => { const J = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { J[i * 4] = j; W[i * 4] = 255; } return { J, W }; };
 
     // ---- skin ----
@@ -62,14 +62,14 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048 } = {})
     // ---- clothes and shoes ----
     const cloth = parts('cloth'), worn = engine.clothes?.worn || []; for (const [i, s] of cloth.entries()) {
       const g = worn.find(g => g.off === s.vals.uOff), kind = g?.def?.kind, w = kind === 'shoes' ? size / 2 : size, f = flat(s, w, w), name = g?.def?.label || 'Clothes ' + (i + 1), m = await bake(name, [job(f, 'o.specular')], w, w, { doubleSided: true }, { ormScale: 2 });
-      meshes.push({ name, prims: [{ ...f, ...bound(f.from.length, i => s.vals.uOff + g.rGeo[s.lo + f.from[i]], f.P, kind !== 'bottom' && kind !== 'shoes'), material: m }] }); await rest(.46 + .2 * (i + 1) / cloth.length);
+      meshes.push({ name, prims: [{ ...f, ...bound(f.from.length, i => s.vals.uOff + g.rGeo[s.lo + f.from[i]], f.P, kind !== 'bottom' && kind !== 'shoes', await evened(engine, g)), material: m }] }); await rest(.46 + .2 * (i + 1) / cloth.length);
     }
     for (const n of ['glasses', 'earrings']) { const p = worn_(engine, n, parts(n), reader, material); if (p.length) meshes.push({ name: n[0].toUpperCase() + n.slice(1), prims: p.map(q => ({ ...q, ...stuck(q.P.length / 3, headJoint) })) }); }
     // ---- hair ----
-    const middle = [0, (H.eyes[0][1] + H.eyes[1][1]) / 2 + .02, H.joints[headJoint * 3 + 2] + .02], hair = []; for (const n of ['scalp', 'sides', 'beard', 'brows', 'lashes']) { stand(base); const h = grow(engine, n, middle, baker.dark); if (h) hair.push(h); await rest(); }
+    const middle = [0, (H.eyes[0][1] + H.eyes[1][1]) / 2 + .02, H.joints[headJoint * 3 + 2] + .02], hair = []; for (const n of ['scalp', 'sides', 'edge', 'beard', 'brows', 'lashes']) { stand(base); const h = grow(engine, n, middle, baker.dark); if (h) hair.push(h); await rest(); }
     if (hair.length) {
       const m = material('Hair', { pbrMetallicRoughness: { baseColorTexture: { index: G.texture(await png(SHEET, SHEET, sheet(hair)), 'Hair color') }, metallicFactor: 0, roughnessFactor: clamp(.5 + .25 * (engine.params.hair?.roughness || 0)) }, alphaMode: 'MASK', alphaCutoff: .35, extensions: { KHR_materials_specular: { specularFactor: .5 } } }); G.json.extensionsUsed.push('KHR_materials_specular'); // programs that do not know this show hair a little greyer
-      const onHead = []; for (const h of hair) { const q = { P: h.X, N: h.N, uv: h.U, idx: h.idx, material: m, ...stuck(h.X.length / 3, headJoint) }; if (h.name !== 'scalp' && h.name !== 'sides') { moving.push({ ...q, hair: h }); continue; } const chest = bone('spine_3'); for (let i = 0; i < q.J.length / 4; i++) { const w = follows(h.X[i * 3 + 1], H); if (w < .999) pack([headJoint, chest], [w, 1 - w], q.J, q.W, i); } onHead.push(q); } if (onHead.length) meshes.push({ name: 'Hair', prims: onHead });
+      const onHead = []; for (const h of hair) { const q = { P: h.X, N: h.N, uv: h.U, idx: h.idx, material: m, ...stuck(h.X.length / 3, headJoint) }; if (!['scalp', 'sides', 'edge'].includes(h.name)) { moving.push({ ...q, hair: h }); continue; } const chest = bone('spine_3'); for (let i = 0; i < q.J.length / 4; i++) { const w = follows(h.X[i * 3 + 1], H); if (w < .999) pack([headJoint, chest], [w, 1 - w], q.J, q.W, i); } onHead.push(q); } if (onHead.length) meshes.push({ name: 'Hair', prims: onHead });
     } await rest(.72);
     // ---- every expression once: how far each vertex moves, and how its normal turns ----
     const list = shapes(H.meta.expressions), prims = moving.map(m => ({ ...(m.f || m), ...m, targets: [] })); for (const [t, sh] of list.entries()) {
@@ -84,6 +84,10 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048 } = {})
   }
 }
 
+/** Joints and weights of a top as the app uses them when it moves: they change slowly along the cloth, or a raised arm would show jagged edges in the armpit. undefined for clothes that have no such sheet, or if it cannot be loaded. */
+async function evened(engine, g) {
+  const sim = g?.meta?.sim; if (!sim) return; try { const { loadSheet, skinOf } = await import('../cloth/sheet.js'), k = skinOf(await (engine.human.cloth?.sheets?.get(g.id) || loadSheet(`${engine.base}garments/${g.id}_sim.bin`, sim)), g); return { skinIdx: k.gI, skinWgt: k.gW }; } catch (e) { console.warn('3D model: ' + e.message); }
+}
 /** Glasses and earrings: plain materials, sorted by what each triangle is made of (kept as a number in the last part of attribute 2). */
 function worn_(engine, name, list, reader, material) {
   const g = engine[name], gl = engine.gl; if (!list.length || !g) return []; const u = g.uniforms(), lens = name === 'glasses' && g.lens ? [{ ...list[0], ...whole(gl, g.lens) }] : [], out = new Map();
