@@ -42,7 +42,7 @@ export class Groomer {
     for (let t = 0; t < nHeadTris; t++) {
       const a = tris[3 * t], b = tris[3 * t + 1], c = tris[3 * t + 2]; const any = k => r[a * 8 + k] || r[b * 8 + k] || r[c * 8 + k]; if (!(r[a * 8 + 7] && r[b * 8 + 7] && r[c * 8 + 7])) continue;
       const x = (T[3 * a] + T[3 * b] + T[3 * c]) / 3, y = (T[3 * a + 1] + T[3 * b + 1] + T[3 * c + 1]) / 3, z = (T[3 * a + 2] + T[3 * b + 2] + T[3 * c + 2]) / 3; const ear = any(1), lip = any(0), nose = any(6), eye = any(3);
-      if (!ear && y > 1.49 && (y > 1.655 || z < .09)) Z.scalp.push(t); else if (!ear && y > 1.6 && abs(x) > .02) Z.corner.push(t); if (!ear && !lip && !nose && y > 1.45 && y < 1.612 && z > .028) Z.beard.push(t); { const all = k => r[a * 8 + k] && r[b * 8 + k] && r[c * 8 + k]; if (!ear && !all(0) && !all(6) && !any(2) && y > 1.45 && y < 1.612 && z > .028) Z.mouth.push(t); } /* the same, up to the lips and the nose */
+      if (!ear && y > 1.49 && (y > 1.655 || z < .09)) Z.scalp.push(t); else if (!ear && y > 1.6 && abs(x) > .02) Z.corner.push(t); if (!ear && !lip && !nose && y > 1.45 && y < 1.612 && z > .028) Z.beard.push(t); { const all = k => r[a * 8 + k] && r[b * 8 + k] && r[c * 8 + k]; if (!ear && !all(0) && (!all(6) || y < 1.556 && abs(x) < .012) && !any(2) && y > 1.45 && y < 1.612 && z > .028) Z.mouth.push(t); } /* the same, up to the lips and the nose */
       if (abs(x) < .068 && y > 1.602 && y < 1.64 && z > .1 && !eye) Z.brows.push(t); if (!lip && !eye && y > 1.43 && (z > .0 || ear) && y < 1.69) Z.fuzz.push(t);
     }
   }
