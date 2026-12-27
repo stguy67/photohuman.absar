@@ -5,6 +5,8 @@
 import path from 'path'; import { fileURLToPath, pathToFileURL } from 'url'; import { browser } from './capture.mjs'; import { evaluate, jobsOf, options } from './evaluate.mjs'; import { columns } from './report.mjs'; import { serve } from './serve.mjs';
 export const APART = 2, HOME = fileURLToPath(new URL('../../', import.meta.url));
 
+/** A worker that was ended is gone a moment later, on a busy computer after some seconds. -> how many are still there after ten. */
+const left = async p => { const n = () => p.workers().filter(w => /likeness/.test(w.url())).length; for (let i = 0; i < 50 && n(); i++) await new Promise(r => setTimeout(r, 200)); return n(); };
 /** jobs: [{ id, file, which }], their people have to be in the cache. each(result) as they come -> { people: [{ id, percent, parts, seconds, untouched, frames }], idle: what was loaded while the switch was off, foreign: addresses elsewhere }. */
 export async function inApp(jobs, { root, cache, out, cacheMB = 400, each = () => {}, tell = () => {} }) {
   const S = await serve({ root, ruler: root, cache, out, inputs: jobs.map(j => j.file), maxCacheMB: cacheMB }), b = await browser(root).chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] }), R = { people: [], idle: [], foreign: [] };
@@ -17,7 +19,7 @@ export async function inApp(jobs, { root, cache, out, cacheMB = 400, each = () =
         const e = await P.add({ params: structuredClone(r.params), notes: r.notes, quality: r.quality, base: r.base, joints: r.joints, eyes: r.eyes, albedo: r.albedo, relief: r.relief, thumb: r.relief }); P.photo(e.id, { file: new File([blob], 'photo', { type: blob.type }), which, fit: essence(r.fit) }); await app.store.person(e.id);
         const now = () => JSON.stringify([E.params, E.human.sliders, app.rig.save()]), text = () => document.querySelector('.likeness .lbody').innerText, wait = f => new Promise(ok => { const t = setInterval(() => { if (f()) { clearInterval(t); ok(); } }, 200); }); await wait(() => /^(Drawing|Comparing)/.test(text()) || e.likeness || !document.querySelector('.likeness .bar')); const was = now(), at = E.frameNo; await wait(() => e.likeness || !/^(Loading|Getting|Reading|Drawing|Comparing|Starts)/.test(text()));
         const L = e.likeness?.[0]; return { ...(L ? { percent: L.percent, parts: L.parts } : { error: text() }), shown: text(), untouched: was === now(), frames: E.frameNo - at };
-      }, ['/__in/' + i, S.code, j.which]); const q = { id: j.id, ...r, seconds: (Date.now() - t) / 1000, workers: p.workers().filter(w => /likeness/.test(w.url())).length }; R.people.push(q); each(q);
+      }, ['/__in/' + i, S.code, j.which]); const q = { id: j.id, ...r, seconds: (Date.now() - t) / 1000, workers: await left(p) }; R.people.push(q); each(q);
     }
   } finally { await b.close().catch(() => {}); S.close(); } return R;
 }
