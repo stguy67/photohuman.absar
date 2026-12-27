@@ -66,6 +66,7 @@ claude-share:not(:defined){display:none}
 .slim #fps,.slim #source,.narrow #source span{display:none}.tight #fps,.narrow:has(claude-share:defined) #fps{display:none}.slim #bar button{padding-inline:4px}.slim #bar>div+div{margin-inline-start:2px;padding-inline-start:3px}
 .pop{position:absolute;background:#131312;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px #0009;z-index:3}
 /* Render photo: the frame of the finished picture over the scene, and its panel in the place of the settings */
+#photo{user-select:none;-webkit-user-select:none}
 #frame{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 #frame i{position:absolute;left:0;top:0;box-shadow:0 0 0 1px #ffffffd9,0 0 0 200vmax #0b0b0b9e;transition:box-shadow .2s}
 .shooting #frame i{box-shadow:0 0 0 1px #ffffff40}
