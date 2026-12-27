@@ -5,7 +5,7 @@ import { startWorker } from '../photo/worker.js';
 const EDITION = 1, KEEP = 4, TICK = 250, QUIET = 960; // KEEP: numbers kept with a person, for as many looks; QUIET: looks at the worker (every TICK ms) without a sign of life after which it is given up
 const PARTS = { match: 'Face match', shape: 'Face shape', features: 'Eyes, brows, nose, mouth', hair: 'Hair outline', haircolour: 'Hair color', detail: 'Lines and folds' };
 const STEP = { load: 'Loading the face comparison', find: 'Finding the face in the photo', person: 'Getting the person ready', photo: 'Reading the photo', draw: 'Drawing the person as in the photo', compare: 'Comparing the two' };
-const MEANS = '100% would be a second photo taken at the same moment, 0% an average stranger; most people reach 45 to 80%. It judges only the side the photo shows, not skin tone.';
+const MEANS = '100% is a second photo taken at the same moment, 0% an average stranger; most people reach 45 to 80%. It judges only the side the photo shows, not skin tone.';
 const AGAIN = 'Add the photo again to measure.';
 /** What to say when there is no number, and whether the same photo is worth another try. */
 const SAY = {
