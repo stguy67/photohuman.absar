@@ -145,6 +145,10 @@ void surface(inout Out o){
  if(skinOn>=1.){o.diffuse=dif;o.sss=sss;o.specular=spc;o.albedo=alb;}
  else{clay(o,Nc,P,vec3(.42)*dig);o.specular=mix(o.specular,spc,skinOn);o.diffuse=dif*skinOn;o.albedo=mix(o.albedo,alb,step(1e-4,skinOn));o.sss=sss*step(.5,skinOn);}
  o.N=Ns;o.rough=mix(rA,rB,mixB);o.open=open_*mix(1.,cavity,.5);
+#ifdef PICTURE
+ /* a 3D file: the lips are closed while it is painted, so the lining of the mouth gets the light of a half open one */
+ if(sock>.01&&uLipX.y>uLipX.x){float s=halfOpen((vRest-uLipO.xyz)*1e3);o.albedo*=mix(vec3(1),.65*s+vec3(.17,.062,.052)*(.4+.6*s),sock);o.open=mix(o.open,mix(.5,1.,s),sock);o.rough=mix(o.rough,.7,sock);}
+#endif
 }`;
 
 /* Quad edges as screen-space ribbons: hidden by the depth prepass, darkens what the surface pass wrote. */
