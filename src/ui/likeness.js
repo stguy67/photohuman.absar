@@ -31,7 +31,7 @@ export function createLikeness({ engine: E, store: S, app, el }) {
   /** photo: { file, which, fit } from the making of this person, or only { file }. */
   async function start(e, photo) {
     stop(); const r = run = { id: e.id, look: look(), step: 'load', at: 0, got: 0, quiet: 0 }, mineStill = () => run === r; failed.delete(e.id); if (!P.photo(e.id)) P.photo(e.id, photo); quarter = quarters(said); draw();
-    const end = (code, text) => { if (!mineStill()) return; if (!SAY[code]) code = 'failed'; if (text) console.info(`likeness: ${code}, ${text}`); failed.set(e.id, { code, look: r.look }); if (/^(unreadable|other)$/.test(code)) P.photo(e.id, null); stop(); said.textContent = SAY[code][0]; draw(); };
+    const end = (code, text) => { if (!mineStill()) return; if (!SAY[code]) code = 'failed'; if (text) console.info(`likeness: ${code}, ${text}`); failed.set(e.id, { code, look: r.look }); if (/^(unreadable|other)$/.test(code)) P.photo(e.id, null); stop(); draw(); said.textContent = SAY[code][0]; };
     if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') return end('browser');
     try { // the page's own face reader is not needed meanwhile and takes 150 MB
       const [person] = await Promise.all([P.figure(), import('../photo/detect.js').then(m => m.release())]); if (!mineStill()) return; if (!person) throw new Error('nobody there'); const w = r.w = startWorker(new URL('../photo/likeness.worker.js', import.meta.url).href);
@@ -43,7 +43,7 @@ export function createLikeness({ engine: E, store: S, app, el }) {
   /** Ending the worker gives back everything: its networks, its engine, the photo and what the networks made of the faces. */
   function stop() { const r = run; run = null; if (!r) return; clearInterval(r.timer); r.w?.terminate(); }
   function done(e, r, photo, { percent, parts, rough, photo: how }) {
-    stop(); if (!photo.fit) P.photo(e.id, { file: photo.file, ...how }); P.rate(e.id, [{ look: r.look, percent, parts, ...(rough && { rough }) }, ...(e.likeness || []).filter(x => x.look !== r.look)].slice(0, KEEP)).catch(x => console.warn(x)); said.textContent = `Likeness ${pc(percent)}`; draw();
+    stop(); if (!photo.fit) P.photo(e.id, { file: photo.file, ...how }); P.rate(e.id, [{ look: r.look, percent, parts, ...(rough && { rough }) }, ...(e.likeness || []).filter(x => x.look !== r.look)].slice(0, KEEP)).catch(x => console.warn(x)); draw(); said.textContent = `Likeness ${pc(percent)}`;
   }
 
   // ---- what is shown ----
@@ -64,7 +64,7 @@ export function createLikeness({ engine: E, store: S, app, el }) {
   function put(L) { const f = box.contains(document.activeElement); box.replaceChildren(...L); if (f) (box.querySelector('button') || box).focus({ preventScroll: true }); }
   function draw() {
     const on = app.saved.likeness; if (run && on) { if (!run.show) { shown = 'run'; put(view(mine())); } return run.show?.(); }
-    const e = on && mine(), key = e && look(), now = e && (e.likeness || []).find(x => x.look === key), f = e && failed.get(e.id), bad = f && !now && (f.look === key || !e.likeness?.length) ? f : null, k = !on ? '' : JSON.stringify([e?.id, key, now, bad?.code, e?.likeness?.length, !!(e && P.photo(e.id)), P.list.some(x => x.local)]); if (k === shown) return; shown = k; put(on ? view(e, now, bad) : []);
+    const e = on && mine(), key = e && look(), now = e && (e.likeness || []).find(x => x.look === key), f = e && failed.get(e.id), bad = f && !now && (f.look === key || !e.likeness?.length) ? f : null, k = !on ? '' : JSON.stringify([e?.id, key, now, bad?.code, e?.likeness?.length, !!(e && P.photo(e.id)), P.list.some(x => x.local)]); if (k === shown) return; shown = k; said.textContent = ''; /* or a number that is no longer true would still be read out */ put(on ? view(e, now, bad) : []);
   }
   return {
     /** Called often while the People tab is open: shows what there is, and measures somebody new on its own when nothing else is going on. */
