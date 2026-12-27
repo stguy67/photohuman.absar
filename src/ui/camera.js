@@ -11,7 +11,7 @@ export class CameraRig {
   on(f) { this.listeners.push(f); } _emit() { for (const f of this.listeners) f(); }
   eyeY() { const y = this.e.human?.eyes; return y ? (y[0][1] + y[1][1]) / 2 : 1.604; }
   /** Extra room above the head for hair that stands up, in metres. */
-  tall() { const P = this.e.params.hair; return ({ afro: .045, curls: .035, bigcurls: .045, bun: .035 }[String(P?.style).toLowerCase()] || 0) * clamp(.5 + (P?.length ?? 1) * .5, .5, 1.6); }
+  tall() { const P = this.e.params.hair; return ({ afro: .045, curls: .035, bigcurls: .045, bun: .035, highpony: .045 }[String(P?.style).toLowerCase()] || 0) * clamp(.5 + (P?.length ?? 1) * .5, .5, 1.6); }
   viewPose(v) { const E = this.eyeY(); if (v === 'body') { const top = E + .135; return { f: [0, top * .5, 0], span: top * 1.13 }; } if (v === 'chest') return { f: [0, E - .165, .03], span: .8 }; const tall = this.tall(); return { f: [0, E - .04 + tall * .42, .05], span: .39 + tall }; } // room for tall hair
   /** Moves to 'face', 'chest' or 'body'. Asking for the present view again turns the person to the front. */
   setView(v, { instant = false, front = false } = {}) {
