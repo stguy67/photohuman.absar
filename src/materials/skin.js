@@ -2,7 +2,7 @@
 // Static maps come from tools/bake_skin.py (assets/tex/skin_*); the person supplies albedo and relief in head UV.
 import { LIPS } from './mouth.js';
 import { MeshMaterial, drawBody } from '../core/renderer.js';
-import { Program, FULL_VS, fullscreen, target, freeTarget, imageTexture, solid, sampling } from '../core/gl.js';
+import { Program, FULL_VS, fullscreen, target, freeTarget, imageTexture, solid, sampling, freeTex } from '../core/gl.js';
 import { VERTEX } from '../shaders/common.glsl.js';
 import { CLAY } from './clay.js';
 
@@ -18,6 +18,14 @@ void main(){vec2 n=vec2(textureSize(tIn,0)),a=h(-.5,-.5),b=h(.5,-.5),c=h(-.5,.5)
  vec2 g=vec2(uGain,0.);vec2 s=vec2(dot((R-L)/3.*.6+(b+d-a-c)*.5*.4,g),dot((U-D)/3.*.6+(a+b-c-d)*.5*.4,g)); /* v grows upwards, rows grow downwards */
  float f=0.,w=0.;if(uFold>0.)for(int i=0;i<8;i++){float t=float(i)*.7854;vec2 q=vec2(cos(t),sin(t));float r=h(q.x*2.5,q.y*2.5).y;s+=vec2(q.x,-q.y)*r*uFold*.1;f+=r*.125;w+=h(q.x*11.,q.y*11.).y*.125;} /* folds are wide: their slope comes from a ring of eight */
  o=vec4(s*n*1e-3,((a+b+c+d)*.25).x*uGain+(f-w)*.2,dot(s,s)*1e-6*n.x*n.x);}`;
+/* The pictures of tools/bake_fine.py -> what the skin shader reads. Layers of tFine: 0 pored skin and 1 the net of fine lines, each xy slope *.5+.5, z how dark a pore or furrow is, w squared slope (mips of it tell what roughness was averaged away); 2 unevenness of brown, red and shine; 3 where what lies (skin_lines, never filtered). Layer 4 = the lips: slope in shares of LIPMM, depth of a groove, squared slope. */
+const FINE = 512, LIP = [.434, .437, .132, .075], LIPMM = .6; // window of the lips: u, v, width, height
+const FS_FINE = `out vec4 o;uniform sampler2D tIn;uniform int uLayer;
+vec4 at(int x,int y){ivec2 n=textureSize(tIn,0);return texelFetch(tIn,(ivec2(gl_FragCoord.xy)+ivec2(x,y)+n)%n,0);}
+float h(int x,int y){vec4 c=at(x,y);return uLayer==4?c.r*.32-.24:(uLayer==0?c.r:c.g)*.24-.17;} /* mm */
+void main(){if(uLayer==3){ivec2 p=ivec2(gl_FragCoord.xy);o=all(lessThan(p,textureSize(tIn,0)))?texelFetch(tIn,p,0):vec4(0);return;}if(uLayer==2){o=vec4(at(0,0).b,at(197,311).b,at(358,145).b,1);return;}
+ vec2 s=vec2(h(1,0)-h(-1,0),h(0,1)-h(0,-1))*.5;float d=-h(0,0);if(uLayer==4){s*=vec2(textureSize(tIn,0))*vec2(1,-1)/vec2(${LIP[2] * LIPMM * 1e3},${LIP[3] * LIPMM * 1e3});d=clamp(d/.12,0.,1.);}else{s*=${FINE / 16}.;d=pow(clamp((d-.012)/.09,0.,1.),1.1);}
+ o=vec4(clamp(s*.5+.5,0.,1.),d,min(dot(s,s),1.));}`;
 /* Average colours at a few places of the albedo: 0-3 lips, 4-7 skin around them and cheeks, 8-15 along the neck rim. */
 const FS_PROBE = `out vec4 o;uniform sampler2D tIn;void main(){int i=int(gl_FragCoord.x);
  vec2 p=i<4?vec2(i%2==0?.485:.515,i<2?.4815:.4635):i<8?vec2(i%2==0?.415:.585,i<6?.535:.72):vec2(.08+float(i-8)*.12,.052);
@@ -32,7 +40,7 @@ void geometry(out vec3 P,out vec3 N,out vec3 Q,out vec2 uv){P=geoPos(aGeo);N=geo
 }`;
 
 const FS = `in vec3 vRest;in vec4 vA,vB,vW; /* vW: how open the direction w is = a + b.w (b in xyz, a in w). vA: cos,sin round the neck rim, distance to it (1 = 20 cm), mouth lining. vB: eye socket, flushed areas, inner lip */
-uniform int uPart;uniform sampler2D tAlb,tDet,tM1,tM2,tMicro,tWrk,tBody,tUnder;
+uniform int uPart;uniform sampler2D tAlb,tDet,tM1,tM2,tLips,tWrk,tBody,tUnder;uniform sampler2DArray tFine;
 uniform vec4 uS0,uS1,uS2,uS3; /* tone redness freckles shine | pores relief wrinkles lipTint | stubble blush untextured melanin | warmth fuzz lipGloss - */
 uniform vec3 uLipC,uMean,uLipM;uniform vec4 uStub;uniform float uUnder;
 ${CLAY}${LIPS}
@@ -40,10 +48,17 @@ const vec4 WIN=vec4(.2,.6,.36,.6); /* wrinkle window: u0, du, v0, dv */
 /* melanin works on absorbance, so it stays plausible from very pale to very dark */
 vec3 melanin(vec3 a,float t){vec3 x=-log(clamp(a,.004,.985)),m=vec3(.08,.15,.20);if(t>0.)return exp(-(x+t*mix(vec3(.95,1.38,1.85),vec3(1.02,1.12,1.05),saturate((x.g-.8)/2.2))));return exp(-max(min(x,m),m+(x-m)*exp(t*vec3(1.05,1.22,1.30)/(x*.8+.62))));}
 vec3 blood(vec3 a,float t){return a*exp(-t*vec3(.06,.62,.50));}
-/* skin micro relief at one place: xy slope along u and v, z height -1..1, w slope variance that this mip level hides */
-vec4 micro(vec2 q,vec2 qx,vec2 qy){const mat2 R=mat2(.788,.616,-.616,.788);
- vec4 a=textureGrad(tMicro,vec2(q.x,-q.y),vec2(qx.x,-qx.y),vec2(qy.x,-qy.y));vec2 p=R*q*.43,x=R*qx*.43,y=R*qy*.43;vec4 b=textureGrad(tMicro,vec2(p.x,-p.y)+.37,vec2(x.x,-x.y),vec2(y.x,-y.y));
- vec2 s=a.xy*2.-1.,t=b.xy*2.-1.;return vec4(s*.62+(t*R)*.62,(a.z-.62)*1.6+(b.z-.62)*1.3,.384*(max(a.w*.25-dot(s,s),0.)+max(b.w*.25-dot(t,t),0.)));}
+/* Fine skin of the head, in true size wherever the unwrapping stretches: the UV square is cut into hexagons of about 7 mm (Mikkelsen 2022, see docs/CREDITS.md). Each looks up once which way the skin's lines run there, how much of it is pored skin and how strong and large that is, turns and shifts the 16 mm tiles by that, and three neighbours are blended. g: slope on the surface. Returns x how dark (0 = as usual), y slope variance that this mip level hides, z share of pored skin */
+vec3 fineSkin(vec2 uv,vec2 ux,vec2 uy,vec3 gu,vec3 gv,out vec3 g){const float N=60.;vec2 s=vec2(uv.x-uv.y*.57735,uv.y*1.154701)*N,b=floor(s),q=s-b;float r=1.-q.x-q.y;vec2 at[3];vec3 w;
+ if(r>0.){at[0]=b;at[1]=b+vec2(0,1);at[2]=b+vec2(1,0);w=vec3(r,q.y,q.x);}else{at[0]=b+1.;at[1]=b+vec2(1,0);at[2]=b+vec2(0,1);w=vec3(-r,1.-q.y,1.-q.x);}
+ w=w*w*w;w/=w.x+w.y+w.z;w=max(w-.03,0.);w/=w.x+w.y+w.z;float k=1./mix(1.,sqrt(dot(w,w)),.8);g=vec3(0);vec3 o=vec3(0); /* k: a blend of different patterns is flatter than each of them */
+ for(int i=0;i<3;i++){float wi=w[i];if(wi<=0.)continue;vec2 v=at[i],c=vec2(v.x+v.y*.5,v.y*.8660254)/N;ivec2 t=clamp(ivec2(vec2(c.x,1.-c.y)*128.),ivec2(0),ivec2(127));vec4 M=(texelFetch(tFine,ivec3(t,3),0)*255.-128.)*(1400./127.),z=texelFetch(tFine,ivec3(t.x,t.y+128,3),0);
+  float is=1./(24.*z.b),st=z.g*2.;vec3 h=hash33(vec3(v,3.1));vec2 d=uv-c,p=vec2(dot(M.xy,d),dot(M.zw,d))*is+h.xy,x=vec2(dot(M.xy,ux),dot(M.zw,ux))*is,y=vec2(dot(M.xy,uy),dot(M.zw,uy))*is;
+  vec4 f=vec4(0);if(z.r>.01){vec4 a=textureGrad(tFine,vec3(p,0),x,y);a.xy=a.xy*2.-1.;f+=z.r*vec4(a.xy,a.z-.044,a.w-dot(a.xy,a.xy));}if(z.r<.99){vec4 a=textureGrad(tFine,vec3(p+h.yz,1),x,y);a.xy=a.xy*2.-1.;f+=(1.-z.r)*vec4(a.xy,a.z-.034,a.w-dot(a.xy,a.xy));}
+  g+=wi*k*st*1e-3*(f.x*(M.x*gu+M.y*gv)+f.y*(M.z*gu+M.w*gv));o+=wi*vec3(f.z*st,max(f.w,0.)*st*st,z.r);}return o;}
+/* the net of fine lines alone, in two sizes, for hands and body: xy slope along u and v, z how dark, w hidden variance */
+vec4 net(vec2 q,vec2 x,vec2 y){const mat2 R=mat2(.788,.616,-.616,.788);vec4 a=textureGrad(tFine,vec3(q.x,-q.y,1),vec2(x.x,-x.y),vec2(y.x,-y.y));vec2 p=R*q*.43,X=R*x*.43,Y=R*y*.43;vec4 b=textureGrad(tFine,vec3(vec2(p.x,-p.y)+.37,1),vec2(X.x,-X.y),vec2(Y.x,-Y.y));
+ vec2 s=(a.xy*2.-1.)*vec2(1,-1),t=(b.xy*2.-1.)*vec2(1,-1);return vec4(s*.62+(t*R)*.62,a.z+b.z-.068,.384*(max(a.w-dot(s,s),0.)+max(b.w-dot(t,t),0.)));}
 /* light that crosses thin tissue: thickness is read from the shadow map, red travels furthest */
 vec3 through(int i,vec3 P,vec3 N,float nz){vec3 q=shadowUV(i,P-N*.0008);if(q.x<=0.||q.y<=0.||q.x>=1.||q.y>=1.)return vec3(0);float r=1.6*uLInfo[i].z/uLInfo[i].x;vec3 s=vec3(0);
  for(int k=0;k<4;k++){float a=nz*6.283+float(k)*1.5708;float d=max(0.,q.z-textureLod(tShadow,vec3(q.xy+r*vec2(cos(a),sin(a)),float(i)),0.).r)*uLInfo[i].y*1e3;s+=exp(-d*vec3(.24,.78,1.25));}return s*.25;}
@@ -77,17 +92,23 @@ void surface(inout Out o){
   vec4 k=vec4(mix(uExprB.z,uExprA.x,up),uExprA.y,mix(uExprA.w,uExprA.z,s)+.35*mix(uExprB.y,uExprB.x,s),mix(uExprB.y,uExprB.x,s)+.35*uExprB.z);k=clamp(k,0.,1.3);k*=k*(1.5-.5*k)*uS1.z;
   if(dot(k,vec4(1))>.002){float t=1./1024.;float l=max(0.,.5*log2(max(dot(ux/WIN.yw,ux/WIN.yw),dot(uy/WIN.yw,uy/WIN.yw)))+10.),e=t*exp2(l);vec2 u=clamp(vec2(w.x,1.-w.y),0.,1.);vec4 z=vec4(.5);
    vec2 g=vec2(dot(textureLod(tWrk,u+vec2(e,0),l)-textureLod(tWrk,u-vec2(e,0),l),k),dot(textureLod(tWrk,u-vec2(0,e),l)-textureLod(tWrk,u+vec2(0,e),l),k));hs+=g*.5*.0012/(e*WIN.yw);bump=dot(textureLod(tWrk,u,l)-z,k);cav+=bump*.9;}}
- /* ---- pores and fine furrows: head UV near and above the seam, body UV below ---- */
+ /* ---- fine skin: head UV near and above the seam, body UV below ---- */
  vec2 hq=head?vUV:vec2(su,${RIM_V}-rimD*2.05),hx=head?ux:vec2(aD.x*.9802,-dD.x*2.05),hy=head?uy:vec2(aD.y*.9802,-dD.y*2.05);float bw=head?0.:smoothstep(.015,.05,rimD);
- vec4 mi=bw<1.?micro(hq*28.,hx*28.,hy*28.):vec4(0);if(!head){vec3 gu2=(r1*hx.x+r2*hy.x)/det,gv2=(r1*hx.y+r2*hy.y)/det;vec3 g=normalize(gu2+1e-9)*mi.x+normalize(gv2+1e-9)*mi.y;float hand=smoothstep(.18,.21,abs(vRest.x))*(1.-smoothstep(.80,.90,vRest.y)),w3=mix(.35,1.15,hand);vec4 m2=micro(vUV*104.,ux*104.,uy*104.),m3=micro(vUV*39.+.3,ux*39.,uy*39.);m2+=vec4(m3.xyz*w3,m3.w*w3*w3); /* wider furrows, strongest on the hands */
-  mi=mix(vec4(dot(g,du),dot(g,dv),mi.zw),m2,bw);}
- float pore=uS1.x*mix(1.,head?mix(.85,1.35,oil)*mix(1.,.55,lid)*mix(1.,.75,M1.b):1.,reach)*skinny*(1.-nail);
- vec4 li=vec4(0);if(head&&lips>.01){vec2 q=vUV*vec2(62.,9.),x=ux*vec2(62.,9.),y=uy*vec2(62.,9.);vec4 a=textureGrad(tMicro,vec2(q.x+.18*sin(q.y*3.),-q.y),vec2(x.x,-x.y),vec2(y.x,-y.y));vec2 s=a.xy*2.-1.;li=vec4(s*vec2(1.,.25),(a.z-.62)*1.6,max(a.w*.25-dot(s,s),0.))*lips*(1.-.7*inner);}
- vec2 fine=mi.xy*pore+li.xy*.75;vec3 gR=hs.x*gu+hs.y*gv,gF=du*fine.x+dv*fine.y;gR*=min(1.,1.1/max(length(gR),1e-4));
- vec3 Ns=normalize(Ng-(gR+gF)*relOn),Nd=normalize(Ng-(gR*.8+gF*.35)*relOn),Nr=normalize(Ng-(gR*.62+gF*.2)*relOn);
+ float mmpp=1e3*length(toV)/uCam.w,far_=smoothstep(.9,1.5,mmpp),lift=mix(1.,2.8,smoothstep(.12,.34,mmpp)); /* mm of skin per pixel. A pixel of the whole face is wider than a pore and takes most of the relief away, the smoothing over several pictures again half of the rest: what is left, groups of pores and cells, is lifted as much. From afar only the roughness remains */
+ vec3 gF=vec3(0),fs=vec3(0,.043,0);if(bw<1.&&far_<1.){vec3 a=gu,b=gv;if(!head){a=(r1*hx.x+r2*hy.x)/det;b=(r1*hx.y+r2*hy.y)/det;}fs=mix(fineSkin(hq,hx,hy,a,b,gF),fs,far_);gF*=1.-far_;}
+ if(bw>0.){float hand=smoothstep(.18,.21,abs(vRest.x))*(1.-smoothstep(.80,.90,vRest.y)),w3=mix(.35,1.15,hand);vec4 m2=net(vUV*104.,ux*104.,uy*104.),m3=net(vUV*39.+.3,ux*39.,uy*39.);m2+=vec4(m3.xyz*w3,m3.w*w3*w3); /* wider furrows, strongest on the hands */
+  gF=mix(gF,du*m2.x+dv*m2.y,bw);fs=mix(fs,m2.zwy*vec3(1,1,0),bw);}
+ /* as strong as this person's own relief is rough around here, so a smooth face stays smooth */
+ float own=head?mix(1.,clamp(pow(sqrt(textureLod(tDet,TUV(vUV),6.).a)/.0125,.5),.75,1.4),reach):1.,pore=uS1.x*mix(1.,own*mix(1.,.75,M1.b),reach)*skinny*(1.-nail),dent=fs.x*pore*own; /* dent: how dark the pores are */
+ vec4 li=vec4(0);if(head&&lips>.01){vec2 w=(vUV-vec2(${LIP[0]},${LIP[1]}))/vec2(${LIP[2]},${LIP[3]}),x=ux/vec2(${LIP[2]},${LIP[3]}),y=uy/vec2(${LIP[2]},${LIP[3]});if(min(min(w.x,w.y),min(1.-w.x,1.-w.y))>0.){li=textureGrad(tLips,TUV(w),vec2(x.x,-x.y),vec2(y.x,-y.y));li.xy=li.xy*2.-1.;li.w=max(li.w-dot(li.xy,li.xy),0.);
+  float k=lips*(1.-.8*inner)*mix(.6,1.,uS1.y)*(1.-.45*saturate(.5*(uExprB.x+uExprB.y)));li*=vec4(vec3(k),k*k);}} /* a smile stretches the grooves flat */
+ gF=gF*pore*lift+${LIPMM}*(li.x*gu+li.y*gv);vec3 gR=hs.x*gu+hs.y*gv;gR*=min(1.,1.1/max(length(gR),1e-4));
+ vec4 un=(texture(tFine,vec3(hq*vec2(25.3,21.7),2))-.5)*1.3+(texture(tFine,vec3(hq.yx*vec2(41.,43.7)+.37,2))-.5)*1.5;un*=(1.-bw)*(1.-far_); /* unevenness of brown, red and shine */
+ oil=saturate(oil+(un.z*.14-dent*.8)*skinny); /* pores do not shine, and the skin between them is not evenly greasy */
+ vec3 Ns=normalize(Ng-(gR+gF)*relOn),Nd=normalize(Ng-(gR*.8+gF*.7)*relOn),Nr=normalize(Ng-(gR*.62+gF*.35)*relOn);
  float bv=dot(Ns,V);if(bv<.04)Ns=normalize(Ns+V*(.04-bv));
- var=(var+mi.w*pore*pore+li.w*.5)*relOn+min(.25*(dot(nx,nx)+dot(ny,ny)),.12);
- float cavity=clamp(1.+min(cav,.12)*1.6+(mi.z*pore*.10+li.z*.16),.45,1.1);
+ var=(var+fs.y*.5*pore*pore+li.w)*relOn+min(.25*(dot(nx,nx)+dot(ny,ny)),.12);
+ float cavity=clamp(1.+min(cav,.12)*1.6-dent*.6-li.z*.22,.45,1.1);
  vec3 Nc=normalize(Ng-(gR*1.5+gF*.8)*relOn);float dig=mix(1.,cavity*cavity,relOn); /* a sculptor's emphasis: lines have to read without colour */
  if(uLayA.y>8.){clay(o,Nc,P,vec3(.42)*dig);return;} /* sculpted clay before any colour arrives */
  /* ---- colour ---- */
@@ -97,6 +118,7 @@ void surface(inout Out o){
  float mask=1.-uS2.w*.45; /* blood shows less through dark skin */
  float hb=((n1-.5)*.16+(n2-.5)*.13)*max(uneven,plain)+(head?0.:(n3-.5)*.03*smoothstep(.0,.05,rimD)),ml=((n3-.5)*(head?.10:mix(.10,.05,smoothstep(.0,.05,rimD)))+(n2-.5)*.05)*max(uneven,plain);
  hb+=vB.y*(.34*plain+1.0*uS2.y+.12*uS0.y)-.05*plain;
+ {float a=1.3*skinny*mix(.8,1.2,saturate(own-.6));hb+=un.y*.10*a+dent*.35;ml+=un.x*.06*a+dent*.30;hb+=li.z*.28;} /* fine unevenness between the pores, which are darker and browner; grooves of the lips are redder */
  if(head){hb+=plain*lid*.10;ml+=plain*lid*.10;alb=mix(alb,alb*vec3(.90,.64,.66),lips*plain);}
  else{hb+=B.b*.30;ml+=.05*(1.-smoothstep(1.1,1.3,vRest.y))*smoothstep(.1,.2,rimD);}
  float smile=vUV.x>.5?uExprB.x:uExprB.y,flush=vB.y*smile*.16+clamp(uExprB.z,0.,1.)*vB.y*.10-bump*.5;
@@ -149,10 +171,17 @@ void main(){vec3 A=geoPos(aEdge.x),B=geoPos(aEdge.y);vP=(gl_VertexID&1)==0?A:B;f
 const FS_WIRE = `in float vD,vL;in vec3 vP;uniform float uWide;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){float a=saturate(uWide*.5+.5-abs(vD))*uLayB.x*mix(.35,1.,saturate(vL/7.))*(uLayA.x>-5.?1.-layer(uLayA.x,vP):1.);o0=o1=vec4(0,0,0,a*.86);}`;
 
+/** Makes the two textures of the fine skin from the three pictures, which are not needed after that. */
+function fineTextures(gl, fine, lines, lips) {
+  const p = new Program(gl, 'skin fine', FULL_VS, FS_FINE), fb = gl.createFramebuffer(), make = (target, w, h, n) => { const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(target, tex); n ? gl.texStorage3D(target, 10, gl.RGBA8, w, h, n) : gl.texStorage2D(target, 11, gl.RGBA8, w, h); return { tex, target, w, h }; }, tFine = make(gl.TEXTURE_2D_ARRAY, FINE, FINE, 4), tLips = make(gl.TEXTURE_2D, lips.w, lips.h);
+  [fine, fine, fine, lines, lips].forEach((tIn, i) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); i < 4 ? gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tFine.tex, 0, i) : gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tLips.tex, 0); fullscreen(gl, p, { fb, w: i < 4 ? FINE : lips.w, h: i < 4 ? FINE : lips.h }, { tIn, uLayer: i }); });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteProgram(p.p); for (const t of [fine, lines, lips]) freeTex(gl, t); sampling(gl, tFine, { filter: 'mip', wrap: 'repeat', aniso: 4 }); sampling(gl, tLips, { filter: 'mip', aniso: 4 }); return { tFine, tLips };
+}
+
 export async function create(engine) {
   const gl = engine.gl, H = engine.human, url = engine.base + 'tex/skin_'; engine.addDefaults({ skin: DEF });
-  const [verts, micro, m1, m2, wrk, body] = await Promise.all([imageTexture(gl, url + 'verts.png', { filter: 'nearest', aniso: 0 }), imageTexture(gl, url + 'micro.png', { wrap: 'repeat', aniso: 4 }), imageTexture(gl, url + 'masks.png', { aniso: 2 }), imageTexture(gl, url + 'masks2.png', { aniso: 2 }), imageTexture(gl, url + 'wrinkles.png', { aniso: 0 }), imageTexture(gl, url + 'body.png', { aniso: 2 })]);
-  const flat = { alb: solid(gl, [196, 150, 126, 255]), rel: solid(gl, [128, 128, 128, 255]) }, none = solid(gl, [0, 0, 0, 0]), T = { tVerts: verts, tMicro: micro, tM1: m1, tM2: m2, tWrk: wrk, tBody: body, tAlb: flat.alb, tDet: null, tUnder: none };
+  const [verts, m1, m2, wrk, body, ...F] = await Promise.all([imageTexture(gl, url + 'verts.png', { filter: 'nearest', aniso: 0 }), imageTexture(gl, url + 'masks.png', { aniso: 2 }), imageTexture(gl, url + 'masks2.png', { aniso: 2 }), imageTexture(gl, url + 'wrinkles.png', { aniso: 0 }), imageTexture(gl, url + 'body.png', { aniso: 2 }), ...['fine', 'lines', 'lips'].map(n => imageTexture(gl, url + n + '.webp', { filter: 'nearest', aniso: 0 }))]);
+  const flat = { alb: solid(gl, [196, 150, 126, 255]), rel: solid(gl, [128, 128, 128, 255]) }, none = solid(gl, [0, 0, 0, 0]), T = { tVerts: verts, ...fineTextures(gl, ...F), tM1: m1, tM2: m2, tWrk: wrk, tBody: body, tAlb: flat.alb, tDet: null, tUnder: none };
   const pDetail = new Program(gl, 'skin detail', FULL_VS, FS_DETAIL), pProbe = new Program(gl, 'skin probe', FULL_VS, FS_PROBE), probe = target(gl, 16, 1, ['RGBA32F']); let det = null;
   const look = { mean: [.5, .3, .22], lip: [.4, .18, .16], plain: 0, melanin: .2 };
   /** Turns a relief picture into slopes with a mip chain. */
