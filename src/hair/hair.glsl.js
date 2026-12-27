@@ -34,12 +34,16 @@ int K;ivec2 base;
 vec3 pt(int k){return texelFetch(tPts,base+ivec2(k,0),0).xyz;} float crev(float t){int i=int(t+.5);return texelFetch(tPts,base+ivec2(clamp(i,0,K-1),0),0).w;}
 vec3 loc(float t){t=clamp(t,0.,float(K-1));int i=min(int(t),K-2);float f=t-float(i);return f<.002?pt(i):f>.998?pt(i+1):mix(pt(i),pt(i+1),f);}
 void frame(vec3 a,vec3 b,vec3 c,out mat3 M){vec3 u=normalize(b-a+1e-9),n=normalize(cross(b-a,c-a)+1e-20);M=mat3(u,cross(n,u),n);}
+/* Lashes turn as their root travels over the eyeball (a: where it is at rest, b: now, in head space), half as far again on the way down: lashes of a closed eye point at the cheek. */
+mat3 rolled(vec3 a,vec3 b,mat3 H){b=normalize(b);b=normalize(a+(b-a)*(1.+.5*smoothstep(0.,.08,a.y-b.y)));vec3 v=cross(a,b);float k=1./(1.+dot(a,b));mat3 X=mat3(0.,v.z,-v.y,-v.z,0.,v.x,v.y,-v.x,0.);return H*(mat3(1.)+X+X*X*k);}
 void main(){
  ivec2 px=ivec2(gl_FragCoord.xy);K=int(uLay.x);int per=int(uLay.y),kind=int(uLay.w+.5),c=px.x/K,k=px.x-c*K,id=px.y*per+c;oP=vec4(0);oC=vec4(0);oD=vec4(0);if(c>=per||id>=int(uLay.z))return;
  ivec2 at=ivec2(id&1023,id>>10);uvec4 A=texelFetch(tA,at,0);vec4 B=texelFetch(tB,at,0);base=ivec2(c*K,px.y);uint sid=uint(id)*8u+uint(kind)*77777u;float r1=hash1(sid),r2=hash1(sid+1u),r3=hash1(sid+2u);
  float ahead=floor(B.z)*.001;B.z-=floor(B.z); /* where on its guide the strand starts, metres */ float g=saturate((uLod.z*1.3-B.z)/.3);if(g<=0.)return;g=min(g*g*(3.-2.*g),mix(uMore.w,1.,smoothstep(.72,1.,uLod.z))); /* tied hair reaches the tie first */
  uint ia=A.x&65535u,ib=A.x>>16,ic=A.y&65535u;float b0=float(A.y>>16)/65535.,b1=float(A.z&65535u)/65535.,b2=1.-b0-b1;vec3 pa=geoPos(ia),pb=geoPos(ib),pc=geoPos(ic),qa=geoPrev(ia),qb=geoPrev(ib),qc=geoPrev(ic);
- mat3 M,Q;frame(pa,pb,pc,M);frame(qa,qb,qc,Q);vec3 R=pa*b0+pb*b1+pc*b2,Rq=qa*b0+qb*b1+qc*b2,Ns=M[2];float t=float(k)*g;vec3 l=loc(t),la=loc(t-1.),lb=loc(t+1.);
+ mat3 M,Q;frame(pa,pb,pc,M);frame(qa,qb,qc,Q);vec3 R=pa*b0+pb*b1+pc*b2,Rq=qa*b0+qb*b1+qc*b2,Ns=M[2];
+ if(kind==3){vec2 q=(vec2(A.w&65535u,A.w>>16)/65535.-.5)*PI;vec3 a=vec3(sin(q.x)*cos(q.y),sin(q.y),cos(q.x)*cos(q.y)),e=distance(R,uEyeL.xyz)<distance(R,uEyeR.xyz)?uEyeL.xyz:uEyeR.xyz;mat3 H=mat3(uHeadM),G=mat3(uPrevHeadM);vec3 o=(e-uHeadM[3].xyz)*H;M=rolled(a,(R-e)*H,H);Q=rolled(a,(Rq-(uPrevHeadM*vec4(o,1.)).xyz)*G,G);Ns=normalize(R-e);}
+ float t=float(k)*g;vec3 l=loc(t),la=loc(t-1.),lb=loc(t+1.);
  vec3 P=R+M*l,Pq=Rq+Q*l,F=P,T=M*(lb-la);float away=0.; /* how far a strand has swung from the groomed shape: there it is no longer buried under its neighbours */
  if(uSimOn.x>.5){uint L=A.w;float ga=(float(L&1023u)+.5)/uSimOn.y,gb=(float((L>>10)&1023u)+.5)/uSimOn.y,w=float((L>>20)&255u)/255.,n=uSimOn.z,s=t/float(K-1),len=B.x*uSimOn.w;
   float la_=texelFetch(tSim,ivec2(0,int(L&1023u)),0).w,lb_=texelFetch(tSim,ivec2(0,int((L>>10)&1023u)),0).w,d=1./float(K-1),sa=(s*len+ahead)/la_,sb=(s*len+ahead)/lb_,da=d*len/la_,db=d*len/lb_;
