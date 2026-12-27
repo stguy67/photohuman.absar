@@ -3,6 +3,7 @@ import { unpack, fetchBytes } from './core/human.js';
 import { imageTexture, picture, plainPixels, sampling, freeTex, download } from './core/gl.js';
 import { createCloth, createFuzz, TILES, SLOTS } from './materials/cloth.js';
 import { Cloth } from './cloth/cloth.js';
+import { lining, HEM } from './cloth/lining.js';
 
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, lin = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
 const COLORS = { 'Off-white': '#e6e5e0', White: '#f1f1ee', Olive: '#7b846a', Sand: '#c3ae8d', 'Heather gray': '#a3a4a3', Charcoal: '#3a3c3f', Black: '#1b1b1d', Navy: '#28324a', 'Dusty blue': '#7d92a8', Burgundy: '#5e2430', Rust: '#a4583a', Mustard: '#bd8f3c', 'Forest green': '#2f4a3a', Blush: '#d3a9a0' };
@@ -34,6 +35,7 @@ export const GARMENTS = {
   // a dress is a top without trousers under it; `tight`: follows the skin instead of hanging from the bust; `cast`: only for the invented people, not for those from photos
   minidress: { kind: 'top', label: 'Mini dress', slots: ['satin'], stitch: 0, dress: true, tight: true, sleeveless: true, cast: true },
   gown: { kind: 'top', label: 'Gown', slots: ['satin'], stitch: 0, dress: true, tight: true, sleeveless: true, cast: true },
+  lining: { kind: 'under', label: 'Shorts under the dress', slots: ['jersey'], stitch: .35 }, // comes with every dress, cannot be chosen or taken off: cloth/lining.js
   jeans: { kind: 'bottom', label: 'Jeans', slots: ['denim', 'denim'], thread: '#b98a52', stitch: .9 },
   chinos: { kind: 'bottom', label: 'Chinos', slots: ['twill', 'twill'], stitch: .5 },
   shorts: { kind: 'bottom', label: 'Shorts', slots: ['shell', 'shell'], stitch: .4 },
@@ -51,17 +53,24 @@ export const toHex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.mi
 export async function create(engine) {
   const { gl, human } = engine, base = engine.base + 'garments/', index = await download(base + 'index.json', r => r.json()), cache = new Map(); let worn = [], masks = [null, null], loose = 0, wantKey = '', job = Promise.resolve(), failed = 0;
   engine.addDefaults({ clothes: { top: 'sweatshirt', topColor: COLORS['Off-white'], fabric: 'auto', bottom: 'jeans', bottomColor: BOTTOM_COLORS['Dark indigo'], shoes: 'sneakers', shoeColor: SHOE_COLORS.White, moving: true } });
-  const motion = human.cloth = new Cloth(engine), tiles = loadTiles(engine); const offered = k => index[k] && GARMENTS[k]; let local = false; const cut = () => { const f = engine.params.clothes.fabric; return FABRICS[f] ? FAB[f].tile : null; } /* tile of the cloth the visitor has chosen for the top */, dressed = () => local || engine.people?.current?.local === true, castOnly = id => !!GARMENTS[id]?.cast && dressed(), pick = (kind, id) => id === 'none' && !(kind !== 'shoes' && dressed()) ? null : offered(id) && GARMENTS[id].kind === kind && !castOnly(id) ? id : Object.keys(GARMENTS).find(k => offered(k) && GARMENTS[k].kind === kind) || null;
+  const motion = human.cloth = new Cloth(engine), tiles = loadTiles(engine); const offered = k => index[k] && GARMENTS[k]; let local = false; const cut = () => { const f = engine.params.clothes.fabric; return FABRICS[f] ? FAB[f].tile : null; } /* tile of the cloth the visitor has chosen for the top */, dressed = () => local || engine.people?.current?.local === true, castOnly = id => !!GARMENTS[id]?.cast && dressed(), pick = (kind, id) => id === 'none' && kind === 'shoes' ? null : offered(id) && GARMENTS[id].kind === kind && !castOnly(id) ? id : Object.keys(GARMENTS).find(k => offered(k) && GARMENTS[k].kind === kind) || null;
 
+  /** Buffers of the vertices as they are drawn. */
+  function drawn(a) {
+    const vao = gl.createVertexArray(), bufs = []; gl.bindVertexArray(vao); const buf_ = (d, loc, size, type, int) => { const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); int ? gl.vertexAttribIPointer(loc, size, type, 0, 0) : gl.vertexAttribPointer(loc, size, type, false, 0, 0); };
+    buf_(Uint32Array.from(a.rGeo), 0, 1, gl.UNSIGNED_INT, true); buf_(a.rUV, 1, 2, gl.FLOAT); buf_(Uint32Array.from(a.rTan), 2, 1, gl.UNSIGNED_INT, true); buf_(a.rAng, 3, 2, gl.FLOAT); buf_(a.rSeam, 4, 2, gl.FLOAT); buf_(a.rInfo, 5, 2, gl.UNSIGNED_BYTE, true);
+    const eb = gl.createBuffer(); bufs.push(eb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint32Array.from(a.idx), gl.DYNAMIC_DRAW); gl.bindVertexArray(null); return { vao, bufs };
+  }
   function load(id) {
+    if (id === 'lining' && !cache.has(id)) cache.set(id, tiles.load(tilesOf(GARMENTS[id])).then(() => {
+      const a = lining(human, arm), hem = new Uint8Array(human.nBody); /* what it hides: see wear() */ return { id, meta: { stance: human.meta.stance }, def: GARMENTS[id], n: a.n, base: a.pos, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: a.bindWgt, hidden: hem, idx: a.idx, ...drawn(a), count: a.idx.length, size: 1, fold: engine.flatFold ||= flat(gl), afterShape: (h, g) => onSkin(h, g, a.off) };
+    }).catch(e => { cache.delete(id); throw e; }));
     if (!cache.has(id)) cache.set(id, (async () => {
       const m = index[id], folds = m.map && imageTexture(gl, base + m.map, { aniso: 8 }), [buf, fold] = await Promise.all([fetchBytes(base + id + '.bin'), folds || (engine.flatFold ||= flat(gl)), tiles.load(tilesOf(GARMENTS[id]))]).catch(e => { folds?.then(t => freeTex(gl, t), () => { }); throw e; }) /* it is tried again and again: without a part of it the folds must not stay behind */, a = unpack(m, buf), n = m.n, bp = new Float32Array(n * 3), turn = a.posF && new Float32Array(n * 3), carry = a.posF && new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) { if (turn) turn[i] = (a.pos[i] - a.posF[i]) / 2; bp[i] = a.pos[i] - (turn ? turn[i] : 0) + m.centre[i % 3]; }   // two simulations, on a man's and on a woman's body: half way is the neutral figure
       const wg = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) wg[i] = a.bindWgt[i] / 65535;
       if (carry) { const s = human.meta.bodySliders.indexOf('figure') * human.nBody * 3, d = human.a.bodyDelta; for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) { const w = wg[i * 4 + c], b = s + a.bindIdx[i * 4 + c] * 3; if (w) for (let k = 0; k < 3; k++) carry[i * 3 + k] += w * d[b + k]; } }   // how the skin below moves with the figure slider: already part of the two simulations
       const carryM = carry?.slice(); if (carry) (human.meta.bodyMix || []).forEach((q, s) => { if (!m.mixed?.includes(q.name)) return; const { mixIdx: I, mixDelta: d } = human.a, z = new Float32Array(human.nBody); for (let i = 0; i < I.length; i++) z[I[i]] = d[s * I.length + i]; for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) carryM[i * 3 + 2] += wg[i * 4 + c] * z[a.bindIdx[i * 4 + c]]; });   // and on the man's side so is the chest every man has (tools/bodymix.py), if the one it was draped on had it
-      const vao = gl.createVertexArray(), bufs = []; gl.bindVertexArray(vao); const buf_ = (d, loc, size, type, int) => { const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); int ? gl.vertexAttribIPointer(loc, size, type, 0, 0) : gl.vertexAttribPointer(loc, size, type, false, 0, 0); };
-      buf_(Uint32Array.from(a.rGeo), 0, 1, gl.UNSIGNED_INT, true); buf_(a.rUV, 1, 2, gl.FLOAT); buf_(Uint32Array.from(a.rTan), 2, 1, gl.UNSIGNED_INT, true); buf_(a.rAng, 3, 2, gl.FLOAT); buf_(a.rSeam, 4, 2, gl.FLOAT); buf_(a.rInfo, 5, 2, gl.UNSIGNED_BYTE, true);
-      const eb = gl.createBuffer(); bufs.push(eb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint32Array.from(a.idx), gl.DYNAMIC_DRAW); gl.bindVertexArray(null);
+      const { vao, bufs } = drawn(a);
       const hid = new Uint8Array(human.nBody); for (let i = 0; i < hid.length; i++) hid[i] = a.hidden[i >> 3] >> (i & 7) & 1;
       return { id, meta: m, def: GARMENTS[id], n, base: bp, turn, carry, carryM, skinIdx: a.skinIdx, skinWgt: a.skinWgt, ring: a.ring, rGeo: a.rGeo, bindIdx: a.bindIdx, bindWgt: wg, gap: a.gap, rim: GARMENTS[id].sleeveless && rim(a, n), hidden: hid, idx: a.idx, vao, bufs, count: a.idx.length, size: m.size, fold, afterShape: fit };
     })().catch(e => { cache.delete(id); throw e; })); return cache.get(id);
@@ -74,12 +83,14 @@ export async function create(engine) {
     for (const id of off.slice(0, -SPARE)) { cache.get(id).then(g => { gl.deleteVertexArray(g.vao); for (const b of g.bufs) gl.deleteBuffer(b); if (g.fold !== engine.flatFold) freeTex(gl, g.fold); }, () => { }); cache.delete(id); }
   }
   let turns = 0;
+  /** A top with trousers, or a dress with the shorts that belong under it. */
+  const whole = L => { const at = k => L.find(g => g.def.kind === k), top = at('top'); return !!top && !!(top.def.dress ? at('under') : at('bottom')); };
   /** Puts on a set of garments, all at once. */
   async function wear(ids) {
     const key = ids.join(); if (key === wantKey) return job; wantKey = key; const turn = ++turns; /* only the latest change goes on: an earlier one for the same clothes may hold pieces that have been freed since */ return job = (async () => {
-      const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); return worn.find(g => g.def.kind === GARMENTS[id].kind); /* nobody undresses for clothes that did not arrive */ })))).filter(Boolean); if (turn === turns && worn.length && set.length === worn.length && set.every((g, i) => g === worn[i])) return; if (cut()) await tiles.load([cut()]).catch(() => { }); if (turn !== turns) return job;
+      const set = (await Promise.all(ids.map(id => load(id).catch(e => { console.warn(`clothes: ${id}: ${e.message}`); failed = performance.now(); return worn.find(g => g.def.kind === GARMENTS[id].kind); /* nobody undresses for clothes that did not arrive */ })))).filter(Boolean); if (whole(worn) && !whole(set)) return; /* a dress without its shorts, or its shorts without the dress */ if (turn === turns && worn.length && set.length === worn.length && set.every((g, i) => g === worn[i])) return; if (cut()) await tiles.load([cut()]).catch(() => { }); if (turn !== turns) return job;
       while (engine.photo) await new Promise(r => setTimeout(r, 100)); if (turn !== turns) return job; /* never change clothes in the middle of a photo */ human.clearGeometry(); worn = set; const hid = new Uint8Array(human.nBody); for (const g of set) { g.off = human.addGeometry(g); for (let i = 0; i < hid.length; i++) hid[i] |= g.hidden[i]; }
-      const long = set.find(g => g.def.dress), shod = set.find(g => g.def.kind === 'shoes'); if (long) for (let i = human.nHead; i < hid.length; i++) { const y = human.template[i * 3 + 1]; if (y < Math.min(long.meta.hem + .16, .7)) hid[i] = shod ? shod.hidden[i] : 0; else if (y < 1 && !arm(i)) hid[i] = 1; }   // one looks in under the skirt, but nothing is drawn above the thighs; in shoes with a heel it hangs higher above the feet
+      const long = set.find(g => g.def.dress), shod = set.find(g => g.def.kind === 'shoes'); if (long) for (let i = human.nHead; i < hid.length; i++) { const y = human.template[i * 3 + 1]; if (y < HEM + .012) hid[i] = shod ? shod.hidden[i] : 0; else if (y < 1 && !arm(i)) hid[i] = 1; }   // one looks in under the skirt: there are legs, and above them the shorts that go with it
       masks = set.length ? open(hid, set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')) : [null, null]; motion.wear(set.find(g => g.def.kind === 'top'), set.find(g => g.def.kind === 'bottom')); cover(true); tint(true); tidy(); engine.reset = true;
     })().catch(e => { failed = performance.now(); console.warn('clothes: ' + e.message); });
   }
@@ -115,7 +126,7 @@ export async function create(engine) {
   function tint(force) {
     const c = engine.params.clothes, own = cut(), have = own ? tiles.need(own) : 1, k = JSON.stringify(c) + have; if (!force && (k === tintKey || !have)) return; tintKey = k;   /* a fabric on its way: everything stays as it is until it has arrived; one that cannot be had: as made */
     for (const g of worn) {
-      const main = hexLin(toHex(g.def.kind === 'top' ? c.topColor : g.def.kind === 'bottom' ? c.bottomColor : c.shoeColor)); g.uCol = new Float32Array(SLOTS * 4); g.uMat = new Float32Array(SLOTS * 4); g.uMat2 = new Float32Array(SLOTS * 4);
+      const main = hexLin(toHex(g.def.kind === 'top' || g.def.kind === 'under' ? c.topColor : g.def.kind === 'bottom' ? c.bottomColor : c.shoeColor)); g.uCol = new Float32Array(SLOTS * 4); g.uMat = new Float32Array(SLOTS * 4); g.uMat2 = new Float32Array(SLOTS * 4);
       for (let i = 0; i < SLOTS; i++) { const s = g.def.slots[Math.min(i, g.def.slots.length - 1)], f = FAB[i === 0 && g.def.kind === 'top' && own && have > 0 ? c.fabric : s.fab || s], t = TILES[f.tile], to = s.to ? hexLin(s.to) : [.8, .8, .8], col = s.color ? hexLin(s.color) : s.mix ? main.map((v, k) => v * (s.dim || 1) * (1 - s.mix) + to[k] * s.mix) : main, weft = f.weft ? .12 + .5 * Math.sqrt(main[0] * .2126 + main[1] * .7152 + main[2] * .0722) : 0;   /* the undyed cross threads show less on dark denim */ g.uCol.set([...col.map(v => Math.min(.9, v * GAIN[f.tile])), f.sheen], i * 4); g.uMat.set([t[0], (f.scale || 1) / t[1], f.relief, f.rough], i * 4); g.uMat2.set([f.depth, f.yarn, f.wash, weft], i * 4); }
       const tm = g.def.threadMix, tc = tm && hexLin(tm[1]), th = g.def.thread ? hexLin(g.def.thread) : tm ? main.map((v, k) => v + (tc[k] - v) * tm[0]) : main.map(v => v * 1.08 + .01); g.uThread = [...th, g.def.stitch ?? .5];
     }
@@ -212,6 +223,8 @@ export async function create(engine) {
       const q = i * 3; if (man) d += man * (1 - smooth(1.06, 1.14, g.base[q + 1])) * Math.max(0, f - r[m] - d);   /* a fold that dips in keeps clear of the waistband behind it, too */ const s = (1 - smooth(1.27, 1.33, g.base[q + 1])) * far[m], e = d * s / Math.max(.02, r[m]); E[q + 1] = -v * (1 - smooth(.92, 1.1, g.base[q + 1])); E[q] = (b0[q] + D[q]) * e; E[q + 2] = (b0[q + 2] + D[q + 2] - mz) * e;
     });
   }
+  /** Lays the shorts under a dress on the skin they are cut from. */
+  function onSkin(h, g, off) { const N = bodyNormals(h), { rest } = h, B = g.bindIdx, W = g.bindWgt; for (let i = 0; i < g.n; i++) { const p = B[i * 4] * 3, q = B[i * 4 + 1] * 3, u = W[i * 4], v = W[i * 4 + 1], n = [0, 1, 2].map(k => N[p + k] * u + N[q + k] * v), l = Math.hypot(...n) || 1; for (let k = 0; k < 3; k++) rest[(g.off + i) * 3 + k] = rest[p + k] * u + rest[q + k] * v + n[k] / l * off[i]; } }
   /** A shoe grows and moves as one piece with its foot; the sock follows the leg. */
   function shoes({ rest, template: T, nHead, nBody }, g, D, E) {
     const n = g.n, o = g.off * 3, b = g.base; average(g.ctl[1], D, E);
@@ -258,7 +271,7 @@ export async function create(engine) {
     for (let i = 0; i < n; i++) { const o = i * 3, p0 = P[o], p1 = P[o + 1], p2 = P[o + 2]; let x = 0, y = 0, z = 0, j = R[i * 8 + 7] * 3, a0 = P[j] - p0, a1 = P[j + 1] - p1, a2 = P[j + 2] - p2; for (let k = 0; k < 8; k++) { j = R[i * 8 + k] * 3; const b0 = P[j] - p0, b1 = P[j + 1] - p1, b2 = P[j + 2] - p2; x += a1 * b2 - a2 * b1; y += a2 * b0 - a0 * b2; z += a0 * b1 - a1 * b0; a0 = b0; a1 = b1; a2 = b2; } const l = Math.hypot(x, y, z) || 1; nb[o] = x / l; nb[o + 1] = y / l; nb[o + 2] = z / l; } return nb;
   }
 
-  const wanted = () => { const c = engine.params.clothes; const top = pick('top', c.top); return [GARMENTS[top]?.dress ? null : pick('bottom', c.bottom), top, pick('shoes', c.shoes)].filter(Boolean); };
+  const wanted = () => { const c = engine.params.clothes; const top = pick('top', c.top); return [GARMENTS[top]?.dress ? 'lining' : pick('bottom', c.bottom), top, pick('shoes', c.shoes)].filter(Boolean); };
   const self = {
     garments: GARMENTS, colors: COLORS, get worn() { return worn; }, wear, fit, cover, /** Set while a 3D file is made: skin is hidden as under a top that cannot move. */ still: false, busy: () => cut() && !tiles.need(cut()) ? Promise.all([job, tiles.load([cut()]).catch(() => { })]) : job,
     /** Colours from people files may be preset names; the menu compares hex values. */
