@@ -1,4 +1,4 @@
-// "Save as 3D model": the person as one .glb file (glTF 2.0) for Blender, Unity, Unreal, Godot, web viewers and anything else that reads it. Loaded only when somebody asks for it.
+// "Save as 3D model": the person as one .glb file (glTF 2.0), for programs that read it (tried: Blender, Godot, three.js). Loaded only when somebody asks for it.
 // Order of work: hold still, read the shape, bake the surfaces into pictures, turn hair into strips, try every expression once, write the file. Nothing leaves the device.
 import { Glb, png } from './glb.js';
 import { Baker } from './bake.js';
@@ -16,13 +16,14 @@ async function apache() { try { const r = await fetch(new URL('../../docs/licens
 /** Whether the person on screen was made from a photo. */
 export const ofPhoto = engine => !!engine.people?.current?.local;
 
-/** Makes the file. size: side of the largest pictures in pixels. onProgress(0..1). Resolves to a Blob; rejects with an AbortError when signal says so, with a NetworkError when the licence text cannot be loaded.
+/** Makes the file. size: side of the largest pictures in pixels. onProgress(0..1). Resolves to a Blob; rejects with an AbortError when signal says so, with a NetworkError when the licence text cannot be loaded, with an InvalidStateError when somebody else comes on screen meanwhile.
  *  Takes turns with photos and small portraits, which use the same person and graphics card. */
 export const exportModel = (engine, options) => engine.alone(() => make(engine, options));
 async function make(engine, { onProgress = () => {}, signal, size = 2048 } = {}) {
-  const gl = engine.gl, H = engine.human, eyes = engine.eyes, tick = () => new Promise(r => setTimeout(r)), stop = () => { if (signal?.aborted) throw new DOMException('Stopped', 'AbortError'); if (gl.isContextLost()) throw new Error('graphics context lost'); };
+  const gl = engine.gl, H = engine.human, eyes = engine.eyes, tick = () => new Promise(r => { if (!document.hidden) return setTimeout(r); const c = new MessageChannel(); /* browsers let timers of a hidden tab wait for a second and more */ c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); }), who = () => engine.people?.current?.id;
+  let person = null; const stop = () => { if (signal?.aborted) throw new DOMException('Stopped', 'AbortError'); if (gl.isContextLost()) throw new Error('graphics context lost'); if (person && who() !== person) throw new DOMException('somebody else is on screen', 'InvalidStateError'); };
   let done = 0; const rest = async to => { stop(); if (to != null) onProgress(done = max(done, to)); const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); do await tick(); while (f && gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED && !gl.isContextLost()); gl.deleteSync(f); stop(); };
-  const licence = await apache(), calm = p => Promise.race([p, new Promise(r => signal?.addEventListener('abort', r, { once: true }))]); await calm(engine.settled(60000)); await rest(.01);
+  const licence = await apache(), calm = p => Promise.race([p, new Promise(r => signal?.addEventListener('abort', r, { once: true }))]); await calm(engine.settled(60000)); person = who(); for (let i = 0; i < 9 && gl.getError(); i++); /* what went wrong before is not ours: see Baker.bake() */ await rest(.01);
   const keep = { expr: H.expr.slice(), pose: H.pose.slice(), root: H.root.slice(), fingers: H.fingers.slice() }, reader = new Reader(engine), baker = new Baker(engine), meshes = [], G = new Glb(), dress = engine.clothes, rings = engine.earrings; engine.photo = true; // nothing is swapped, grown or fitted from here on
   try {
     // ---- the person at rest, looking straight ahead, lids as they usually are ----
@@ -48,15 +49,15 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048 } = {})
     // ---- skin ----
     const skin = parts('skin'), partNo = n => H.meta.materials.indexOf(n), geoOf = f => i => H.a.rGeo[f.s.lo + f.from[i]], moving = []; // moving: everything that follows the face; all of it goes into the mesh "Face" (not "Head", which is a joint: some programs rename one of two equal names)
     const ior = { extensions: { KHR_materials_ior: { ior: 1.4 } } }; G.json.extensionsUsed = ['KHR_materials_ior'];
-    const headS = skin.find(s => s.vals.uPart === partNo('skinHead')), bodyS = skin.find(s => s.vals.uPart === partNo('skinBody'));
+    const headS = skin.find(s => s.vals.uPart === partNo('skinHead')), bodyS = skin.find(s => s.vals.uPart === partNo('skinBody')); if (bodyS) bodyS.idx = noScrap(H, bodyS.idx);
     const head = flat(headS, size, size); map.head = await bake('Skin head', [job(head, 'o.albedo')], size, size, ior, { paint: await roots(engine, head, geoOf(head), baker.dark, rest) }); moving.push({ f: head, material: map.head, ...bound(head.from.length, geoOf(head), head.P) }); await rest(.22);
-    if (bodyS) { const f = flat(bodyS, size, size), m = await bake('Skin body', [job(f, 'o.albedo')], size, size, ior, { ormScale: 2 }), b = bound(f.from.length, geoOf(f), f.P), mesh = { name: 'Body', prims: [{ ...f, ...b, material: m }] }; meshes.push(mesh); if (H.curlScale && !bones.some(x => /finger|thumb|index/i.test(x.name))) mesh.hands = f; } await rest(.34);
-    // ---- mouth: baked half open, as it is dark inside a closed one ----
-    if (mat('mouth')) { const open = base.slice(); for (const [k, v] of [['jaw_drop', .6], ['lip_corner_puller_l', .5], ['lip_corner_puller_r', .5]]) if (k in X) open[X[k]] = v; stand(open); const s = parts('mouth')[0]; stand(base); if (s) { const f = flat(s, size / 2, size / 2); stand(open); const m = await bake('Mouth', [job(f, 'o.albedo*o.open')], size / 2, size / 2, { occlusionTexture: undefined }); stand(base); moving.push({ f, material: m, still: true, ...stuck(f.from.length, headJoint) }); } } await rest(.38);
+    if (bodyS) { const f = flat(bodyS, size, size), m = await bake('Skin body', [job(f, 'o.albedo')], size, size, ior, { ormScale: 2 }), b = bound(f.from.length, geoOf(f), f.P), mesh = { name: 'Skin', prims: [{ ...f, ...b, material: m }] }; meshes.push(mesh); if (H.curlScale && !bones.some(x => /finger|thumb|index/i.test(x.name))) mesh.hands = f; } await rest(.34);
+    // ---- mouth: painted half open, with the light that gets in between the lips then: other programs light it as if the lips were not there ----
+    if (mat('mouth')) { const open = base.slice(); for (const [k, v] of [['jaw_drop', .6], ['lip_corner_puller_l', .5], ['lip_corner_puller_r', .5]]) if (k in X) open[X[k]] = v; stand(open); const s = parts('mouth')[0]; stand(base); if (s) { const f = flat(s, size / 2, size / 2); stand(open); const m = await bake('Mouth', [job(f, 'o.albedo*o.diffuse')], size / 2, size / 2); stand(base); moving.push({ f, material: m, still: true, ...stuck(f.from.length, headJoint) }); } } await rest(.38);
     // ---- eyes: seen from the front, which draws the iris behind the cornea on to its surface ----
     const eyeS = parts('eyes'); for (const s of eyeS) s.vals.uSoftC = [0, 0, 0]; /* the bright spot belongs to the light, not to the eye */ if (eyeS.length) {
       const S = size, disc = e => P => { const c = H.eyes[e], uv = new Float32Array(P.length / 3 * 2); for (let i = 0; i < uv.length / 2; i++) { const x = P[i * 3] - c[0], y = P[i * 3 + 1] - c[1], z = P[i * 3 + 2] - c[2], l = hypot(x, y, z), r = .49 * (Math.acos(clamp(z / l, -1, 1)) / (118 * PI / 180)) ** .65, m = hypot(x, y) || 1; uv[i * 2] = .5 + x / m * r; uv[i * 2 + 1] = .5 - y / m * r; } return uv; };
-      const kind = eyeS.map(s => { const k = attribute(gl, s, 2); return k && k.some(v => v > .5) ? 'rim' : 'ball'; }), fs = eyeS.map((s, i) => flat(s, S, S, kind[i] === 'ball' ? disc(s.vals.uPart) : null, [s.vals.uPart ? .5 : 0, kind[i] === 'ball' ? 0 : .5, .5, .5])), m = await bake('Eyes', fs.map(f => job(f, LIT, true)), S, S, {}, { ormScale: 2 });
+      const kind = eyeS.map(s => { const k = attribute(gl, s, 2); return k && k.some(v => v > .5) ? 'rim' : 'ball'; }), fs = eyeS.map((s, i) => { const f = flat(s, S, S, kind[i] === 'ball' ? disc(s.vals.uPart) : null, [s.vals.uPart ? .5 : 0, kind[i] === 'ball' ? 0 : .5, .5, .5]); return kind[i] === 'rim' ? outward(f) : f; }), m = await bake('Eyes', fs.map(f => job(f, LIT, true)), S, S, {}, { ormScale: 2 });
       const balls = fs.filter((f, i) => kind[i] === 'ball'); meshes.push({ name: 'Eyes', prims: balls.map(f => ({ ...f, ...stuck(f.from.length, bone(f.s.vals.uPart ? 'right_eye' : 'left_eye')), material: m })) }); fs.forEach((f, i) => { if (kind[i] === 'rim') moving.push({ f, material: m, ...stuck(f.from.length, headJoint) }); });
     } await rest(.46);
     // ---- clothes and shoes ----
@@ -84,6 +85,16 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048 } = {})
   }
 }
 
+/** The triangles of the body without the small piece the clothes leave between the legs, where nobody sees it. */
+function noScrap(H, idx) {
+  const g = H.a.rGeo, up = new Map(), root = v => { let p; while ((p = up.get(v)) !== undefined && p !== v) v = p; return v; }, size = new Map(); for (let t = 0; t < idx.length; t += 3) { const r = root(g[idx[t]]); up.set(r, r); for (const k of [1, 2]) up.set(root(g[idx[t + k]]), r); }
+  for (const v of up.keys()) { const r = root(v), s = size.get(r) || { n: 0, side: 0, top: 0 }; s.n++; s.side = max(s.side, abs(H.template[v * 3])); s.top = max(s.top, H.template[v * 3 + 1]); size.set(r, s); }
+  return idx.filter((v, i) => { const s = size.get(root(g[idx[i - i % 3]])); return s.n > 300 || s.side > .1 || s.top > .95; });
+}
+/** Every triangle turned so that its front is where its normals point. The tear line of the right eye is a mirror image, and the app draws both sides of it. */
+function outward(f) {
+  const { P, N, idx } = f; for (let t = 0; t < idx.length; t += 3) { const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3], u = [0, 1, 2].map(k => P[b + k] - P[a + k]), v = [0, 1, 2].map(k => P[c + k] - P[a + k]), n = k => N[a + k] + N[b + k] + N[c + k]; if ((u[1] * v[2] - u[2] * v[1]) * n(0) + (u[2] * v[0] - u[0] * v[2]) * n(1) + (u[0] * v[1] - u[1] * v[0]) * n(2) < 0) [idx[t + 1], idx[t + 2]] = [idx[t + 2], idx[t + 1]]; } return f;
+}
 /** Joints and weights of a top as the app uses them when it moves: they change slowly along the cloth, or a raised arm would show jagged edges in the armpit. undefined for clothes that have no such sheet, or if it cannot be loaded. */
 async function evened(engine, g) {
   const sim = g?.meta?.sim; if (!sim) return; try { const { loadSheet, skinOf } = await import('../cloth/sheet.js'), k = skinOf(await (engine.human.cloth?.sheets?.get(g.id) || loadSheet(`${engine.base}garments/${g.id}_sim.bin`, sim)), g); return { skinIdx: k.gI, skinWgt: k.gW }; } catch (e) { console.warn('3D model: ' + e.message); }
