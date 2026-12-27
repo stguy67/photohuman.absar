@@ -10,14 +10,18 @@ export function codeHash(root, entry) {
   const seen = new Map(), walk = f => { if (seen.has(f) || !existsSync(f)) return; const s = readFileSync(f, 'utf8'); seen.set(f, sha(s)); for (const m of s.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]|new URL\(\s*['"](\.[^'"]+\.m?js)['"]/g)) walk(path.resolve(path.dirname(f), m[1] || m[2])); };
   walk(path.join(root, entry)); return sha([...seen].map(([f, h]) => path.relative(root, f) + h).sort().join());
 }
-/** Everything in a working copy that can change a picture: [path, size, time] per file. likeness.js only measures. */
-function contents(root) { const L = [], walk = d => { for (const f of readdirSync(path.join(root, d)).sort()) { const p = d + '/' + f, s = statSync(path.join(root, p)); if (s.isDirectory()) walk(p); else if (p !== 'src/photo/likeness.js') L.push([p, s.size, s.mtimeMs]); } }; walk('src'); walk('assets'); return L; }
+/** What stands people as in the photo, lights and draws them. Always this copy's own, whatever --root says, or two versions of the app would be judged in different light. */
+const PEN = { 'page.js': HERE, 'stand.js': path.join(HERE, '../../src/photo'), 'light.js': path.join(HERE, '../../src/photo') }, penOf = f => path.join(PEN[f] || HERE, f);
+/** Files of the app that only measure, or show the result. */
+const RULER = new Set(['likeness.js', 'likeness.worker.js', 'stand.js', 'light.js'].map(f => 'src/photo/' + f).concat('src/ui/likeness.js', 'assets/likeness'));
+/** Everything in a working copy that can change a picture: [path, size, time] per file. */
+function contents(root) { const L = [], walk = d => { for (const f of readdirSync(path.join(root, d)).sort()) { const p = d + '/' + f, s = statSync(path.join(root, p)); if (RULER.has(p)) continue; if (s.isDirectory()) walk(p); else L.push([p, s.size, s.mtimeMs]); } }; walk('src'); walk('assets'); return L; }
 /** Hash over all of it and over this tool's own part in a picture. */
-export const everything = root => sha([...contents(root).map(([p]) => p + sha(readFileSync(path.join(root, p)))), ...['page.js', 'light.js', 'memo.js'].map(f => sha(readFileSync(path.join(HERE, f))))].join() + STILL);
+export const everything = root => sha([...contents(root).map(([p]) => p + sha(readFileSync(path.join(root, p)))), ...[...Object.keys(PEN), 'memo.js'].map(f => sha(readFileSync(penOf(f))))].join() + STILL);
 /** Changes when a file is written, so that a run notices when somebody works on the copy it is measuring. */
 export const stamp = root => contents(root).join();
 /** Hash over the part of this tool that decides about light and drawing. */
-export const drawing = () => sha(...['page.js', 'light.js'].map(f => readFileSync(path.join(HERE, f)))).slice(0, 16);
+export const drawing = () => sha(...Object.keys(PEN).map(f => readFileSync(penOf(f)))).slice(0, 16);
 /** The search for the hair gives up after some seconds, so a busy computer would find other hair in the same photo than a free one. Here its clock stands still and it always finishes. */
 const SEARCH = '/src/photo/hairmatch.js', STILL = 'const performance = { now: () => 0 };';
 /** Hash over the data the photo steps read. */
@@ -38,7 +42,7 @@ export async function serve({ root, ruler, cache, out, inputs, maxCacheMB = 150 
       if (u.startsWith('/__c/')) { stats.made++; await writeFile(path.join(cache, path.basename(u)), body); await trim(); } else if (u.startsWith('/__o/')) { const f = path.join(out, u.slice(5)); await mkdir(path.dirname(f), { recursive: true }); await writeFile(f, body); } else mem.set(u, body); return send(r, 200);
     }
     if (u.startsWith('/__c/')) { const f = path.join(cache, path.basename(u)); if (!existsSync(f)) return send(r, 204); stats.hits++; const now = new Date(); utimes(f, now, now).catch(() => {}); return send(r, 200, await readFile(f)); }
-    if (mem.has(u)) return send(r, 200, mem.get(u)); if (u === '/evaluate.html') return file(r, path.join(HERE, 'page.html')); if (u.startsWith('/__t/')) return file(r, path.join(HERE, path.basename(u))); if (u.startsWith('/__o/')) return file(r, path.join(out, u.slice(5))); if (u.startsWith('/__in/')) return file(r, inputs[+u.slice(6)]); if (u.startsWith('/__r/')) return file(r, path.join(ruler, u.slice(5)));
+    if (mem.has(u)) return send(r, 200, mem.get(u)); if (u === '/evaluate.html') return file(r, path.join(HERE, 'page.html')); if (u.startsWith('/__t/')) return file(r, penOf(path.basename(u))); if (u.startsWith('/__o/')) return file(r, path.join(out, u.slice(5))); if (u.startsWith('/__in/')) return file(r, inputs[+u.slice(6)]); if (u.startsWith('/__r/')) return file(r, path.join(ruler, u.slice(5)));
     const own = u.match(/^\/assets\/env\/eval_\d+(\D.*)$/); if (own) return file(r, path.join(root, 'assets/env', JSON.parse(readFileSync(path.join(root, 'assets/env/index.json'), 'utf8')).envs[0].id + own[1])); // the made-up light has no room of its own; the engine gets the first one's and does not show it, the backdrop is plain
     if (u === SEARCH && existsSync(path.join(root, u))) return send(r, 200, STILL + await readFile(path.join(root, u), 'utf8'), MT['.js']);
     if (wrap[u] && query !== 'raw') return send(r, 200, wrap[u], MT['.js']); return file(r, path.join(root, u));
