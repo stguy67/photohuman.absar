@@ -1,6 +1,6 @@
 # How close is the person to the photo?
 
-`tools/evaluate/` gives every photo a percentage: how close the 3D person made from it comes to it. It is a yardstick for people who work on Photohuman. The app itself shows no score.
+A percentage says how close the 3D person made from a photo comes to that photo. `tools/evaluate/` works it out for many photos at once: a yardstick for people who work on Photohuman. The app shows it too, for the person made from a visitor's photo, but only after somebody has switched on **People → Show likeness**. Both use the same code and the same scale; what is different in the app stands at the end, under [In the app](#in-the-app).
 
 ## What the percentage means
 
@@ -56,18 +56,19 @@ These marks should be measured again when there are more photos, and best with s
 ## How photo and person are made comparable
 
 - **Pose, camera, expression, gaze:** the person is pictured exactly as in the photo. All of these come from the app's own fit. The photo is re-projected into the same camera, so both pictures can be laid over each other. When the drawn head does not stand where the fit has it, there is no score.
-- **Light:** worked out by the tool itself from the head's shape and the plain skin in the photo, not by the app, so two versions of the app are judged in the same light. Brightness and tint are then set so that plain skin comes out as in the photo.
+- **Light:** worked out from the head's shape and the plain skin in the photo by `src/photo/light.js`, not taken from what the app reads from the photo when it makes the person, so two versions of the app are judged in the same light. Brightness and tint are then set so that plain skin comes out as in the photo.
 - **Because of that the score cannot say whether the skin is too light or too dark.** In one photo skin and light cannot be told apart. A dark-skinned man made almost white lost only 4 points. But two versions stand in the same light, so a *change* of the skin can be seen: every result shows how much light the skin needed, and `compare.mjs` gives a warning when somebody's skin became more than 1.3 times lighter, darker or of another colour. Whether the first version was right has to be judged by eye or with a photo of known light.
 - **Style:** pictures are drawn by the app's own renderer (512 x 512, 8 passes, 0.36 m across, no grain, no vignette, everything in focus, plain grey wall). For a small face the picture is softened to the photo's own resolution. Nothing else is done to make a render look like a photo: what a network dislikes about our skin and hair counts.
 
 ## How to run it
 
 ```bash
-node tools/evaluate/models.mjs                            # once: fetches the face networks (111 MB, checked), 97 MB stay in models/face/
+node tools/evaluate/models.mjs                            # once: fetches the third face network (66 MB, checked) into models/face/; the others are in assets/likeness/
 node tools/evaluate/check.mjs                             # is the ruler in order? one minute
 node tools/evaluate/evaluate.mjs                          # the invented portraits that come with the repository
 node tools/evaluate/evaluate.mjs me.jpg group.jpg#1 folder/      # your photos; #1 = the second largest face
 node tools/evaluate/compare.mjs --before ../main --after . folder/      # two working copies on the same photos
+node tools/evaluate/app.mjs me.jpg folder/               # does the app show the same as the tool? (see In the app)
 ```
 
 The portraits in the repository are easy ones: shaved heads, even light, straight view. In one and the same version they averaged 68 % and the everyday photos 57 %, so never compare results from different sets. It needs Node and Playwright, no Python. Results go to `models/evaluate/<name>/` (git ignores it): `report.html` (one file with all pictures, opens offline), `report.json`, and a folder with the pictures of each photo. Useful options: `--controls` and `--again` (below), `--root` (another working copy), `--out`, `--rescore` (measure again without drawing).
@@ -139,10 +140,29 @@ Read it with care: the development photos are the ones the app was improved with
 
 ## Privacy
 
-The tool compares a photo with the person made from it and with nothing else. It looks nobody up, gives no name and no verdict, and guesses no age, sex or origin. What the networks make of a face is biometric data: it stays in memory and is never written down. Only `cohort.json` holds such numbers, of invented people. The reports contain the photos, so treat them like the photos.
+The tool compares a photo with the person made from it and with nothing else. It looks nobody up, gives no name and no verdict, and guesses no age, sex or origin. What the networks make of a face is biometric data: it stays in memory and is never written down. Only `cohort.json` and `assets/likeness/strangers.json` hold such numbers, of invented people. The reports contain the photos, so treat them like the photos.
 
-## If the app should show it one day
+## In the app
 
-Whether visitors see a score is the owner's decision; nothing in the app calls any of this. The parts are ready: `src/photo/likeness.js` finds the five points, aligns the face, runs a network with the ONNX Runtime the app already ships, and holds the scale. `check.mjs` proves that a browser gets the same answer as the tools.
+**People → Show likeness** is off until a visitor switches it on, and then remembered like the other settings. While it is off, nothing of it is loaded, not even its code. It only concerns people made from a photo; the built-in people have no number.
 
-**Do not use SFace alone**, although it is the obvious choice. On its own it is less sure of darker skin and takes some invented people for each other. On our 25 people SFace gives those with darker skin 49 and the others 53, and its best impostor gets 41. **SFace together with dlib** follows all three networks closely (correlation 0.98), gives 65 and 64, and its best impostor gets 46 (all three: 63, 61 and 40). A page would load the two networks (19.5 and 11 MB) and `yunet.onnx` (0.2 MB) only when somebody asks, and needs their rows of `cohort.json` for the zero. The finished person has to be drawn in the photo's pose and light first (`tools/evaluate/page.js` and `light.js` show how).
+**What it shows.** The percentage, the six parts as bars, and one sentence about what it means. A part below zero is shown as 0 %, one that could not be measured as a dash. `EDITION` in `src/ui/likeness.js` has to be raised whenever people are drawn or measured in another way, so that numbers from before count as old.
+
+**Two networks instead of three.** The app compares with **SFace and dlib** (`APP` in `src/photo/likeness.js`); AuraFace would be 65 MB more. The two follow all three closely (correlation 0.98): on our 25 people they give those with darker skin 65 and the others 64, and their best impostor gets 46 (all three: 63, 61 and 40). SFace alone would be a bad choice, although it is the obvious one: it gives 49 and 53, and takes some invented people for each other. The result therefore differs by a few points from the headline of the tools. Every report of `evaluate.mjs` also has the number for these two, "in the app", so that both can be compared.
+
+**How it is measured.** `src/photo/likeness.worker.js` does everything away from the page:
+
+1. It loads the two networks, YuNet and `strangers.json` (31 MB, `assets/likeness/`), from the app's own address.
+2. It starts a second engine on a canvas nobody sees, brings the person into it as they look now, and stands them as in the photo (`src/photo/stand.js`, used by the tools as well).
+3. It works out the light of the photo, draws the person (512 x 512, 8 passes) and lets go of the engine.
+4. It compares the two pictures and answers with the finished numbers.
+
+Then the worker is ended, which gives back all of its memory. The picture on screen, the pose, the settings and the movement of the person are not touched. Switching off, choosing somebody else, adding a photo or Render photo stops it at once.
+
+**What is kept.** With the person: the percentage and its parts, for the last four looks they were measured with, and a short sign of the settings of that look, which says nothing about the photo. In memory, while the page is open: which file the person was made from, and how the head stands in it. The photo is read again from the file and dropped. What the networks make of the faces never leaves the worker.
+
+**When a number is old.** The percentage belongs to the look it was measured with: face sliders, skin, eyes, hair, brows, beard, lashes, glasses and earrings. After a change it turns grey, is labelled "before your changes", and a button measures again; Undo or Reset make it valid once more. Body and clothes are not judged, so they may change.
+
+**When the photo is gone** (the page was loaded again), the saved number stays. To measure again the app asks for the photo, finds the face in it, and refuses a photo the person was not made from: two resting heads made from the same photo are the same but for what the skin moved, those from two photos are not (`SAME` in the worker).
+
+**When there is no number.** No network, too little memory, a browser that cannot draw outside the page (Safari before 17), no face in one of the pictures, black skin, too little bare skin to work out the light, or a head that does not lie over the photo: the panel says so in one sentence, and never shows a number instead. When the light of the photo could only be matched roughly, a line beside the number says so.
