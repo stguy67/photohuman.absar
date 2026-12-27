@@ -5,7 +5,7 @@ const D = Math.PI / 180, wrap = a => ((a + 540) % 360 + 360) % 360 - 180, copy =
 export const PITCH = [-32, 62], SPAN = [.075, 2.3];
 export class CameraRig {
   constructor(engine, el) {
-    this.e = engine; this.el = el; this.rect = { x: 0, y: 0, w: 800, h: 600 }; this.size = { w: 800, h: 600 }; this.view = 'face'; this.vel = [0, 0]; this.sharp = null; this.enabled = true; this.tween = null; this.spin = 0; this.pad = 0; /* px at the bottom kept clear of the feet by the bar */ this.crop = null; /* the frame of a photo that is being set up: { x, y, w, h, k }, inside the canvas; k = how far the camera has moved over to it */ this.moved = 0; this.near = null; /* metres from the point looked at to the plane that is sharp, or null for the engine's own choice, the nearer eye */ this.listeners = [];
+    this.e = engine; this.el = el; this.rect = { x: 0, y: 0, w: 800, h: 600 }; this.size = { w: 800, h: 600 }; this.view = 'face'; this.vel = [0, 0]; this.sharp = null; this.enabled = true; this.tween = null; this.spin = 0; this.reach = 2.5; /* distance of the camera, in spans */ this.pad = 0; /* px at the bottom kept clear of the feet by the bar */ this.crop = null; /* the frame of a photo that is being set up: { x, y, w, h, k }, inside the canvas; k = how far the camera has moved over to it */ this.moved = 0; this.near = null; /* metres from the point looked at to the plane that is sharp, or null for the engine's own choice, the nearer eye */ this.listeners = [];
     this.now = copy({ ...this.viewPose('face'), yaw: 0, pitch: 1.5, fov: 23 }); this.goal = copy(this.now); this._bind();
   }
   on(f) { this.listeners.push(f); } _emit() { for (const f of this.listeners) f(); }
@@ -25,8 +25,10 @@ export class CameraRig {
     const from = copy(this.now); from.yaw = to.yaw + wrap(from.yaw - to.yaw); this.tween = { from, to, t: 0, secs };
   }
   setLens(fov) { this.goal.fov = fov; if (this.tween) this.tween.to.fov = fov; }
-  /** Limits: the focus stays on the person, and more so the wider the view; the camera stays 2 cm above the floor. */
-  _limit(g) { const E = this.eyeY(), top = E + .13, s = g.span = clamp(g.span, ...SPAN), low = (this.e.ground?.y || 0) + .02, floor = Math.asin(clamp((low - g.f[1]) / ((this.dist || 5) / this.now.span * s), -1, 0)) / D; g.pitch = clamp(g.pitch, Math.max(PITCH[0], floor), PITCH[1]); const mid = top / 2, k = clamp(s / (top * 1.1)); g.f[1] = clamp(g.f[1], lerp(.03, mid, k * k), lerp(top - .01, mid, k * k)); const x = lerp(.55, .05, clamp(s / 1.6)); g.f[0] = clamp(g.f[0], -x, x); g.f[2] = clamp(g.f[2], -.2, .24); }
+  /** How far a pose may look up: the camera stays 2 cm above the floor. */
+  _low(g) { return Math.max(PITCH[0], Math.asin(clamp(((this.e.ground?.y || 0) + .02 - g.f[1]) / (this.reach * g.span), -1, 0)) / D); }
+  /** Limits: the focus stays on the person, and more so the wider the view; the camera stays above the floor. */
+  _limit(g) { const E = this.eyeY(), top = E + .13, s = g.span = clamp(g.span, ...SPAN); g.pitch = clamp(g.pitch, this._low(g), PITCH[1]); const mid = top / 2, k = clamp(s / (top * 1.1)); g.f[1] = clamp(g.f[1], lerp(.03, mid, k * k), lerp(top - .01, mid, k * k)); const x = lerp(.55, .05, clamp(s / 1.6)); g.f[0] = clamp(g.f[0], -x, x); g.f[2] = clamp(g.f[2], -.2, .24); }
   /** Distance from the focus along the view direction at which the camera is safely outside the head and body. */
   _clear(f, d) {
     const E = this.eyeY(); let t = 0; for (const [c, r] of [[[0, E + .005, .01], [.145, .185, .175]], [[0, E - .26, .02], [.17, .2, .19]], [[0, E - .62, .01], [.33, .4, .24]], [[0, E * .3, 0], [.3, E * .34, .22]]]) {
@@ -37,7 +39,7 @@ export class CameraRig {
   frame(rect = null, size = this.size, s = this.now) {
     const wide = ease((s.span - .85) / .7), up = (.35 + .65 * wide) * (this.top || 0), R = this.rect, C0 = this.crop; let V = rect || { ...R, y: R.y + up, h: Math.max(16, R.h - up - wide * this.pad) }; if (!rect && C0) V = Object.fromEntries(['x', 'y', 'w', 'h'].map(i => [i, lerp(V[i], C0[i], C0.k)]));
     const q = lerp(.8, .44, ease((s.span - .5) / 1.3)), ppm = Math.min(V.h / s.span, V.w / (q * s.span)), tv = Math.tan(s.fov * D / 2), fpx = V.h / (2 * tv); const y = s.yaw * D, p = s.pitch * D, dir = [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)];
-    const dist = Math.max(fpx / ppm, this._clear(s.f, dir)), eye = [0, 1, 2].map(i => s.f[i] + dir[i] * dist); this.ppm = fpx / dist; this.eye = eye; this.dist = dist;
+    const dist = Math.max(fpx / ppm, this._clear(s.f, dir)), eye = [0, 1, 2].map(i => s.f[i] + dir[i] * dist); this.ppm = fpx / dist; this.eye = eye; this.dist = dist; this.reach = dist / s.span;
     const dx = V.x + V.w / 2 - size.w / 2, dy = V.y + V.h / 2 - size.h / 2, a = Math.atan(dx / fpx), b = Math.atan(-dy / fpx * Math.cos(a)), y2 = y + a / Math.max(.3, Math.cos(p)), p2 = p + b, d2 = [Math.sin(y2) * Math.cos(p2), Math.sin(p2), Math.cos(y2) * Math.cos(p2)];
     const asp = size.w / size.h, t = size.h / (2 * fpx) / (asp < 1 ? Math.min(1.45, 1 / asp) : 1), C = this.e.camera; C.target = [0, 1, 2].map(i => eye[i] - d2[i] * dist); C.yaw = y2 / D; C.pitch = p2 / D; C.dist = dist; C.fov = 2 * Math.atan(t) / D;
     const depth = q => -[0, 1, 2].reduce((n, i) => n + (q[i] - eye[i]) * d2[i], 0); this.view3 = { eye, d2, fpx, V, dx, dy, depth };
@@ -57,7 +59,7 @@ export class CameraRig {
       if (!this.drag && (this.vel[0] || this.vel[1])) { g.yaw += this.vel[0] * dt; g.pitch += this.vel[1] * dt; const k = Math.exp(-dt * 4.2); this.vel[0] *= k; this.vel[1] *= k; if (Math.hypot(...this.vel) < .4) this.vel = [0, 0]; }
       if (this.spin) g.yaw += this.spin * dt; this._limit(g); const k = calm.matches ? 1 : 1 - Math.exp(-dt * 16); n.f = n.f.map((x, i) => lerp(x, g.f[i], k)); n.yaw = lerp(n.yaw, g.yaw, k); n.pitch = lerp(n.pitch, g.pitch, k); n.span = lerp(n.span, g.span, k); n.fov = lerp(n.fov, g.fov, k);
     }
-    this._focus(dt); this.frame();
+    this._focus(dt); this.frame(); const low = this._low(n); if (n.pitch < low - .02) { n.pitch = low; this.frame(); } // another lens or another shape of the frame has moved the camera back, and down
   }
   /** The person back in the middle, at the height that suits this distance; direction and zoom stay. */
   center() { this.go({ f: this.home(this.goal.span) }, .35); }
