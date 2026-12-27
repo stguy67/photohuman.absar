@@ -14,26 +14,28 @@ const MAKE = { scalp: { verts: HEAD, wide: 2.7, y: [0, 736], tones: 8 }, sides: 
  *  dark: an empty sky for mirror images; without it no colours. shade: as dark as a hair is where it lies, deep inside or on top. */
 function lay(engine, L, count, dark, shade = false) {
   if (dark) evenLight(engine, true, shade); const h = engine.hair, gl = engine.gl, P = engine.params, rows = ceil(count / L.per), rt = target(gl, 2048, rows, ['RGBA32F', 'RGBA16F', 'RGBA16F']), lk = lookOf(P, L);
-  fullscreen(gl, h.pStrand, rt, { ...engine.shared(), ...(dark ? { tEnvSpec: dark } : {}), tPts: L.pts, tA: L.A, tB: L.B, tVol: h.vol || engine.dummy3D, tSim: h.zero, tSimPrev: h.zero, uLay: [L.K, L.per, count, L.kind], uLod: [1, 1, 1, L.taper], uMore: L.more, ...uniformsOf(P, L.kind, engine.skin?.look?.melanin), uLook: dark ? [lk.look[0], 0, lk.look[2], lk.look[3]] : lk.look /* gloss comes from the light of the other program */, uLeak: lk.leak, uSimOn: [0, 1, 1, 1], tSdfH: engine.dummy3D, tSdfB: engine.dummy3D, uDens: h.dens }); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  fullscreen(gl, h.pStrand, rt, { ...engine.shared(), ...(dark ? { tEnvSpec: dark } : {}), tPts: L.pts, tA: L.A, tB: L.B, tVol: h.vol || engine.dummy3D, tSim: h.zero, tSimPrev: h.zero, uLay: [L.K, L.per, count, L.kind], uLod: [1, 1, 1, L.taper], uMore: L.more, ...uniformsOf(P, L.kind, engine.skin?.look?.melanin), uLook: dark ? [lk.look[0], lk.look[1] * .5, lk.look[2], lk.look[3]] : lk.look /* half the gloss: the light of the other program adds its own */, uLeak: lk.leak, uSimOn: [0, 1, 1, 1], tSdfH: engine.dummy3D, tSdfB: engine.dummy3D, uDens: h.dens }); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   return { free: () => freeTarget(gl, rt), get(k, first, m) {
     const r0 = floor(first / L.per), r1 = ceil((first + m) / L.per), a = new Float32Array(2048 * (r1 - r0) * 4), o = new Float32Array(m * L.K * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0 + k); gl.readPixels(0, r0, 2048, r1 - r0, gl.RGBA, gl.FLOAT, a); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     for (let i = 0; i < m; i++) { const id = first + i, q = ((floor(id / L.per) - r0) * 2048 + id % L.per * L.K) * 4; o.set(a.subarray(q, q + L.K * 4), i * L.K * 4); } return o;
   } };
 }
-/** Points, and with `dark` colours, of m strands from number `first` on: {P, C}. As bright as a hair on top of the others, a third less for those that lie deep: most strands do, and the few that are seen would
- *  otherwise be painted with the darkness of the many, blond hair as brown and white hair as grey. The other program's own shadows come on top. The hue is between that of a single hair and that of hair among hair. */
+/** Points, and with `dark` colours, of m strands from number `first` on: {P, C}. The hue is that of hair among hair; a single one with light all around it lets yellow through. The brightness is a little more than half of what
+ *  such a single hair has, which is what a head of hair comes to on screen, black, brown, copper, blond and white (measured), and only a little less for those that lie deep: most strands do, and the few that are seen
+ *  would otherwise be painted with the darkness of the many, blond hair as brown and white hair as grey. The other program's own shadows come on top. */
 function strands(engine, L, first, m, dark) {
-  const l = lay(engine, L, first + m, dark), o = { P: l.get(0, first, m), C: dark ? l.get(1, first, m) : null }; l.free(); if (!dark) return o; const d = lay(engine, L, first + m, dark, true), D = d.get(1, first, m), { C } = o, y = (c, i) => .2126 * c[i] + .7152 * c[i + 1] + .0722 * c[i + 2]; d.free();
-  const q = Float32Array.from({ length: C.length / 4 }, (_, i) => y(D, i * 4) / (y(C, i * 4) + 1e-6)), top = q.filter((_, i) => i % 7 === 0).sort()[C.length / 28 * .8 | 0] || 1; q.forEach((v, i) => { const k = .46 + .26 * clamp(v / top), e = y(C, i * 4) / (y(D, i * 4) + 1e-6); for (let c = 0; c < 3; c++) C[i * 4 + c] = (C[i * 4 + c] + D[i * 4 + c] * e) * .5 * k; }); return o;
+  const l = lay(engine, L, first + m, dark, true), o = { P: l.get(0, first, m), C: dark ? l.get(1, first, m) : null }; l.free(); if (!dark) return o; const f = lay(engine, L, first + m, dark), F = f.get(1, first, m), { C } = o, y = (c, i) => .2126 * c[i] + .7152 * c[i + 1] + .0722 * c[i + 2]; f.free();
+  const q = Float32Array.from({ length: C.length / 4 }, (_, i) => y(C, i * 4) / (y(F, i * 4) + 1e-6)), top = q.filter((_, i) => i % 7 === 0).sort()[C.length / 28 * .9 | 0] || 1; q.forEach((v, i) => { const k = (.48 + .2 * clamp(v / top)) / (v + 1e-6); for (let c = 0; c < 3; c++) C[i * 4 + c] *= k; }); return o;
 }
 
 /** Hair on the skin's own picture: every strand of head, beard and brows as a fine line, as far as it lies within a few millimetres of the skin. f: the skin as flat() made it; geo(i): number of its vertex i in the
- *  body's list. Gives paint(context, size), which bake() calls. */
+ *  body's list. Gives paint(context, size) for the colour and then paint.gloss(context, size) for roughness; bake() calls both. */
 export async function roots(engine, f, geo, dark, rest) {
-  const gl = engine.gl, key = (a, b, c) => (a * 65536 + b) * 65536 + c, at = new Map(); for (let i = 0; i < f.idx.length; i += 3) { const v = [0, 1, 2].map(k => f.idx[i + k]), g = v.map(geo); for (let q = 0; q < 3; q++) at.set(key(g[q], g[(q + 1) % 3], g[(q + 2) % 3]), [v[q], v[(q + 1) % 3], v[(q + 2) % 3]]); }
-  return async (ctx, size) => {
-    ctx.lineJoin = 'round'; for (const name of ['scalp', 'beard', 'brows']) {
-      const L = engine.hair?.layers?.[name]; if (!L?.n || L.grown === 0) continue; const K = L.K, l = lay(engine, L, L.n, dark), fb = gl.createFramebuffer(), R = 16, S = R * 1024; try {
+  const gl = engine.gl, key = (a, b, c) => (a * 65536 + b) * 65536 + c, at = new Map(), rims = new Map(), edge = (a, b) => a < b ? a * 1e6 + b : b * 1e6 + a; for (let i = 0; i < f.idx.length; i++) { const e = edge(f.idx[i], f.idx[i - i % 3 + (i + 1) % 3]); rims.set(e, (rims.get(e) || 0) + 1); }
+  const cuts = cutsOf(f, rims, geo); for (let i = 0; i < f.idx.length; i += 3) { const v = [0, 1, 2].map(k => f.idx[i + k]), g = v.map(geo), x = v.reduce((t, a) => t + f.uv[a * 2] / 3, 0), y = v.reduce((t, a) => t + f.uv[a * 2 + 1] / 3, 0); let over = null, near = .025; for (const c of cuts) { const d = hypot(c.x - x, c.y - y); if (d < near) near = d, over = c; } for (let q = 0; q < 3; q++) at.set(key(g[q], g[(q + 1) % 3], g[(q + 2) % 3]), Object.assign([v[q], v[(q + 1) % 3], v[(q + 2) % 3]], { over })); }
+  let dull = null; const paint = async (ctx, size) => {
+    dull = new OffscreenCanvas(size, size).getContext('2d'); dull.strokeStyle = 'rgb(190,235,0)' /* a little less light, hardly any gloss: skin that shines between hairs looks bald */; dull.lineJoin = ctx.lineJoin = 'round'; for (const name of ['scalp', 'beard', 'brows']) {
+      const L = engine.hair?.layers?.[name]; if (!L?.n || L.grown === 0) continue; const K = L.K, l = lay(engine, L, L.n, dark, true), fb = gl.createFramebuffer(), R = 16, S = R * 1024; try {
         for (let first = 0; first < L.n; first += S) {
           const m = min(S, L.n - first), A = new Uint32Array(1024 * R * 4), P = l.get(0, first, m), C = l.get(1, first, m); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, L.A.tex, 0); gl.readPixels(0, first / 1024, 1024, ceil(m / 1024), gl.RGBA_INTEGER, gl.UNSIGNED_INT, A); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
           for (let i = 0; i < m; i++) {
@@ -41,16 +43,24 @@ export async function roots(engine, f, geo, dark, rest) {
             // a step in space becomes a step in the picture by the two edges of the triangle the hair grows on
             const e = [V(1, 0) - V(0, 0), V(1, 1) - V(0, 1), V(1, 2) - V(0, 2)], g = [V(2, 0) - V(0, 0), V(2, 1) - V(0, 1), V(2, 2) - V(0, 2)], ee = e[0] * e[0] + e[1] * e[1] + e[2] * e[2], eg = e[0] * g[0] + e[1] * g[1] + e[2] * g[2], gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2], D = ee * gg - eg * eg; if (D < 1e-18) continue;
             const ex = U(1, 0) - U(0, 0), ey = U(1, 1) - U(0, 1), gx = U(2, 0) - U(0, 0), gy = U(2, 1) - U(0, 1), x0 = U(2, 0) + (U(0, 0) - U(2, 0)) * w0 + (U(1, 0) - U(2, 0)) * w1, y0 = U(2, 1) + (U(0, 1) - U(2, 1)) * w0 + (U(1, 1) - U(2, 1)) * w1, n = [(e[1] * g[2] - e[2] * g[1]), (e[2] * g[0] - e[0] * g[2]), (e[0] * g[1] - e[1] * g[0])].map(x => x / sqrt(D)), per = sqrt(abs(ex * gy - ey * gx) / sqrt(D)) * size;
-            const o = i * K * 4, col = [C[o], C[o + 1], C[o + 2]]; let c = 1, len = 0, high = 0, flat = 0, px = 0, py = 0, pz = 0; ctx.beginPath(); ctx.moveTo(x0 * size, y0 * size); for (let k = 1; k < K; k++) {
+            const o = i * K * 4, col = [C[o], C[o + 1], C[o + 2]]; let c = 1, len = 0, high = 0, flat = 0, px = 0, py = 0, pz = 0; const line = new Path2D(); line.moveTo(x0 * size, y0 * size); for (let k = 1; k < K; k++) {
               const q = o + k * 4, dx = P[q] - P[o], dy = P[q + 1] - P[o + 1], dz = P[q + 2] - P[o + 2], step = hypot(dx - px, dy - py, dz - pz), up = abs(dx * n[0] + dy * n[1] + dz * n[2]), t = min(1, (NEAR.long - len) / (step + 1e-9), up > NEAR.high ? (NEAR.high - high) / (up - high) : 1), X = px + (dx - px) * t, Y = py + (dy - py) * t, Z = pz + (dz - pz) * t, de = X * e[0] + Y * e[1] + Z * e[2], dg = X * g[0] + Y * g[1] + Z * g[2], s = (gg * de - eg * dg) / D, u = (ee * dg - eg * de) / D;
-              ctx.lineTo((x0 + s * ex + u * gx) * size, (y0 + s * ey + u * gy) * size); col[0] += C[q]; col[1] += C[q + 1]; col[2] += C[q + 2]; c++; flat = sqrt(max(1e-8, X * X + Y * Y + Z * Z - (X * n[0] + Y * n[1] + Z * n[2]) ** 2)); if (t < 1) break; len += step; high = up; px = dx; py = dy; pz = dz;
+              line.lineTo((x0 + s * ex + u * gx) * size, (y0 + s * ey + u * gy) * size); col[0] += C[q]; col[1] += C[q + 1]; col[2] += C[q + 2]; c++; flat = sqrt(max(1e-8, X * X + Y * Y + Z * Z - (X * n[0] + Y * n[1] + Z * n[2]) ** 2)); if (t < 1) break; len += step; high = up; px = dx; py = dy; pz = dz;
             }
-            ctx.lineWidth = max(.2, P[o + 3] * 2 * per * clamp(min(L.meanLen, .008) / flat, 1, 3)) /* hair that stands up hides the skin too: a short, thick line */; ctx.strokeStyle = `rgb(${col.map(v => round(srgb(v / c * .7) * 255)).join()})`; ctx.stroke();
+            ctx.lineWidth = max(.2, P[o + 3] * 2 * per * clamp(min(L.meanLen, .008) / flat, 1, 3)) /* hair that stands up hides the skin too: a short, thick line */; ctx.strokeStyle = `rgb(${col.map(v => round(srgb(v / c) * 255)).join()})`; dull.lineWidth = ctx.lineWidth; ctx.stroke(line); dull.stroke(line);
+            if (v.over) for (const c of [ctx, dull]) { const { a: [p, q, X, Y] } = v.over; c.setTransform(p, q, -q, p, X * size, Y * size); c.stroke(line); c.resetTransform(); }
           } await rest();
         }
       } finally { gl.deleteFramebuffer(fb); l.free(); }
     }
   };
+  paint.gloss = (ctx, size) => { if (dull) ctx.drawImage(dull.canvas, 0, 0, size, size); }; return paint;
+}
+/** Places where the picture of the skin is cut although the skin goes on (down the back of the head): middle x, y of each cut edge, and the turn, size and shift a = [p, q, X, Y] that lead from this side of the cut to the place in
+ *  the picture where the other side lies. A hair near a cut is painted in both places: it may grow across, and smaller copies of the picture mix in what lies beyond the edge. Without this the cut shows as a pale line. */
+function cutsOf(f, rims, geo) {
+  const pairs = new Map(), out = [], U = v => [f.uv[v * 2], f.uv[v * 2 + 1]]; for (const [e, times] of rims) { if (times !== 1) continue; let a = floor(e / 1e6), b = e % 1e6; if (geo(a) > geo(b)) [a, b] = [b, a]; const k = geo(a) * 1e6 + geo(b); pairs.has(k) ? pairs.get(k).push([a, b]) : pairs.set(k, [[a, b]]); }
+  for (const two of pairs.values()) if (two.length === 2) for (const [m, n] of [two, [two[1], two[0]]]) { const [ax, ay] = U(m[0]), [bx, by] = U(m[1]), [cx, cy] = U(n[0]), [dx, dy] = U(n[1]), x = bx - ax, y = by - ay, u = dx - cx, v = dy - cy, l = x * x + y * y; if (l < 1e-12) continue; const p = (u * x + v * y) / l, q = (v * x - u * y) / l; out.push({ x: (ax + bx) / 2, y: (ay + by) / 2, a: [p, q, cx - p * ax + q * ay, cy - q * ax - p * ay] }); } return out;
 }
 const NEAR = { long: .014, high: .003 }, srgb = v => v <= .0031308 ? v * 12.92 : 1.055 * min(1, v) ** (1 / 2.4) - .055;
 
