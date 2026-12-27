@@ -1,12 +1,15 @@
 // People: the built-in cast (assets/people) and, beside it, the people made from photos on this device (src/photo/person.js, kept in IndexedDB).
+// The people behind the Random button are in the same file, marked `more`; they are not on the list that is shown, but find(id) knows them.
 // Loads a person's shape, skin textures and settings and hands them to every module. Local people always wear a top and trousers.
 import { fetchBytes } from './core/human.js';
 import { F, download, imageTexture, picture, plainPixels, freeTex, sampling } from './core/gl.js';
 import { Shelf } from './photo/shelf.js';
 const KEEP = 3; // people whose textures stay on the GPU
 export async function create(engine) {
-  const base = engine.base + 'people/', gl = engine.gl, H = engine.human, shelf = new Shelf(), cache = new Map(), ears = [], gone = new Map(), others = k => (engine.moduleOrder || []).filter(x => x !== 'people' && engine[x]?.setPerson);
-  const mine = shelf.cards(), [list, first] = await Promise.all([download(base + 'index.json', r => r.json()), Promise.race([mine, new Promise(r => setTimeout(r, 1200, null))])]); let late = null;
+  const base = engine.base + 'people/', gl = engine.gl, H = engine.human, shelf = new Shelf(), cache = new Map(), ears = [], gone = new Map(), others = () => (engine.moduleOrder || []).filter(x => x !== 'people' && engine[x]?.setPerson).sort((a, b) => (b === 'acting') - (a === 'acting')); /* acting first: nobody shows up with the last one's voice while the clothes are still on their way */
+  const mine = shelf.cards(), [all, first] = await Promise.all([download(base + 'index.json', r => r.json()), Promise.race([mine, new Promise(r => setTimeout(r, 1200, null))])]); let late = null, bag = [], had = [];
+  const list = all.filter(x => !x.more), more = all.filter(x => x.more);
+  const find = id => list.find(x => x.id === id) || more.find(x => x.id === id);
   const get = e => {
     let p = cache.get(e.id); if (p) cache.delete(e.id); else p = (e.local ? local(e) : shipped(e)).catch(x => { cache.delete(e.id); throw x; }); cache.set(e.id, p); return p;   // most recently used last
   };
@@ -56,9 +59,18 @@ export async function create(engine) {
     on(f) { ears.push(f); return () => { const i = ears.indexOf(f); if (i >= 0) ears.splice(i, 1); }; },
     /** Switches to a person. keep: true keeps the current look settings instead of the person's own. */
     async load(id, { keep = false } = {}) {
-      if (late && !list.some(x => x.id === id) && /^my-/.test(id || '')) await late; const e = list.find(x => x.id === id) || list[0], token = self.loading = Symbol(e.id), wanted = () => self.loading === token, p = await get(e); if (!wanted()) return self.current; // a newer choice won
+      if (late && !list.some(x => x.id === id) && /^my-/.test(id || '')) await late; const e = find(id) || list[0], token = self.loading = Symbol(e.id), wanted = () => self.loading === token, job = get(e); self.trim(); /* now, so that quick changes do not pile up on the graphics card */ const p = await job; if (!wanted()) return self.current; // a newer choice won
       if (self.current?.id !== e.id) remember(); const S = e.params || p.params; if (!keep) { for (const k in H.sliders.face) H.setFace(k, S?.face?.[k] || 0); for (const k in H.sliders.body) H.setBody(k, S?.body?.[k] || 0); const { face, body, ...rest } = structuredClone(S || {}), { acting, ...look } = structuredClone(engine.defaults || {}); for (const p of [look, rest]) delete p.clothes?.moving; /* a matter of the machine, not of the person */ engine.set(look); engine.set(rest); }   // start from the plain defaults so nothing of the last person sticks
-      H.setPerson(p); self.current = Object.assign(p, { name: e.name, params: S, first: e.first }); engine.reset = true; dress(); came = e.local && !keep ? JSON.stringify(look(e)) : null; await tell(p, wanted); if (wanted()) { self.trim(); if (e.local && !e.thumb) setTimeout(face, 2500, e); } return p;
+      H.setPerson(p); self.current = Object.assign(p, { name: e.name, params: S, first: e.first }); if (e.more) { bag = bag.filter(id => id !== e.id); had.push(e.id); } engine.reset = true; dress(); came = e.local && !keep ? JSON.stringify(look(e)) : null; await tell(p, wanted); if (wanted()) { self.trim(); if (e.local && !e.thumb) setTimeout(face, 2500, e); } return p;
+    },
+    find,
+    /** Is this somebody from behind the Random button? */
+    isMore: id => more.some(x => x.id === id),
+    /** The id of one of them, in shuffled order: everybody has been seen before anybody comes again, and the last three wait longest. Who was passed over by quick presses stays in the bag. '' if there is nobody else. */
+    random() {
+      const now = self.current?.id; bag = bag.filter(id => id !== now);
+      if (!bag.length) { bag = more.filter(x => x.id !== now).map(x => [Math.random() + had.slice(-3).includes(x.id), x.id]).sort((a, b) => a[0] - b[0]).map(x => x[1]); had = []; }
+      const id = bag.shift(); if (id) bag.push(id); return id || '';
     },
     thumb: e => e.local ? e.thumbURL || '' : base + e.thumb,
     /** Drops the textures of people not used lately. */

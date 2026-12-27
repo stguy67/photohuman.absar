@@ -3,6 +3,7 @@
 import { clamp } from './dom.js';
 const SCENE_SKIP = new Set(['layers', 'scale', 'shadowSize', 'hairSamples', 'strands', 'aoOn', 'sss']); // owned by the quality control or the build-up, never saved
 // The app's first name stays in this key: changing it would lose what visitors have saved.
+export const WAIT = 60000; // ms the last picture stays while somebody's hair grows
 const KEY = 'visage.v1', plain = x => x && typeof x === 'object' && !Array.isArray(x), same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
 export const flat = (o, pre = '', out = {}) => { for (const k in o) { if (!pre && SCENE_SKIP.has(k)) continue; const v = o[k]; if (plain(v)) flat(v, pre + k + '.', out); else if (v === null || /^(number|string|boolean)$/.test(typeof v) || Array.isArray(v)) out[pre + k] = Array.isArray(v) ? v.slice() : v; } return out; };
 export const at = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
@@ -31,14 +32,14 @@ export class Store {
   /** Several changes as one step. */
   batch(changes) { this.mark(); for (const [k, v] of Object.entries(changes)) this.raw(k, v); this.emit(); this.save(); }
   async apply(s) {
-    const cur = this.state(), other = this.e.people && s.person && (s.person !== cur.person || this.going); /* also calls off somebody who is still on the way */ if (other) { this.swaps++; this.going = null; this.mine = null; if (!this.e.people.list.some(x => x.id === s.person) && !await this.e.people.restore?.(s.person) /* deleted a moment ago */) { this.wait(false); this.forget(s.person); throw new Error('nobody with this id any more'); } this.wait(true); await this.e.people.load(s.person, { keep: true }).catch(e => { this.wait(false); throw e; }); } if (s.person !== cur.person && this.bases?.[s.person]) this.base = this.bases[s.person];
+    const cur = this.state(), other = this.e.people && s.person && (s.person !== cur.person || this.going); /* also calls off somebody who is still on the way */ if (other) { this.swaps++; this.going = null; this.mine = null; if (!this.e.people.find(s.person) && !await this.e.people.restore?.(s.person) /* deleted a moment ago */) { this.wait(false); this.forget(s.person); throw new Error('nobody with this id any more'); } this.wait(true); await this.e.people.load(s.person, { keep: true }).catch(e => { this.wait(false); throw e; }); } if (s.person !== cur.person && this.bases?.[s.person]) this.base = this.bases[s.person];
     const now = this.params(); for (const k in s.p) if (!same(now[k], s.p[k])) this.raw(k, s.p[k]); for (const g of ['face', 'body']) for (const k in s[g]) this.raw(`${g}:${k}`, s[g][k]); if (other) { const turn = this.swaps; this.settled().then(() => { if (turn === this.swaps) this.wait(false); }); } /* the next step need not wait for the hair */ this.emit(); for (const k in this.scene) if (k in s.p && !same(this.get(k), s.p[k])) this.raw(k, s.p[k]); /* somebody who comes on screen may get their usual light just now (add.js); a step brings its own */ this.save();
   }
   step(from, to) {
     this.busy = this.busy.then(async () => {
       const s = from.pop(), at = from.length, people = this.e.people; if (!s) return; let here = null; if (!this.going || this.going === people?.current?.id) to.push(here = this.state()); /* somebody who had not arrived yet is only called off */ this.last = null;
       try { await this.apply(s); } catch (e) { // the step stays in its place for another try, unless its person is gone or the visitor has gone on (`last` is set again), which ends what could be redone
-        if ((!people || people.list.some(x => x.id === s.person)) && (from === this.past || !this.last)) from.splice(Math.min(at, from.length), 0, s);
+        if ((!people || people.find(s.person)) && (from === this.past || !this.last)) from.splice(Math.min(at, from.length), 0, s);
         const i = to.indexOf(here); if (i >= 0 && JSON.stringify(this.state()) === JSON.stringify(here)) to.splice(i, 1); /* nothing has changed, so there is nothing to come back to */ this.emit(); throw e;
       }
     }).catch(e => { console.warn(e); this.fail?.('That step could not be restored.'); }); return this.busy;
@@ -47,7 +48,7 @@ export class Store {
 
   /** Settings that belong to a person (skin, hair ...) go back to the module's defaults before a new person's own are applied. */
   async person(id, { history = true } = {}) {
-    if (history) this.mark(); const step = history && this.past.at(-1); try { await this.swap(() => this.e.people.load(id), id); } catch (e) { if (step && this.past.at(-1) === step) this.past.pop(); this.emit(); throw e; } // a person who did not load is no step
+    const again = this.going && this.opened && this.past.at(-1) === this.opened; /* another choice before the last one could be seen: still the same step */ if (history && !again) this.mark(); const step = this.opened = history && this.past.at(-1); try { await this.swap(() => this.e.people.load(id), id); } catch (e) { if (step && this.past.at(-1) === step && step.person === this.e.people.current?.id) this.past.pop(); this.emit(); throw e; } // a person who did not load is no step
   }
   /** Shows a person made by a long job. Undo goes back to whoever was there when it began; a job that fails leaves no trace. */
   async adopt(make) { const s = this.state(), e = await this.swap(make); this.past.push(s); this.future.length = 0; this.last = null; this.emit(); return e; }
@@ -61,13 +62,13 @@ export class Store {
   /** Drops every step that needs a person who no longer exists. */
   forget(id) { const f = a => { const b = a.filter(s => s.person !== id); a.length = 0; a.push(...b); }; f(this.past); f(this.future); delete this.bases?.[id]; this.emit(); this.save(); }
   /** Resolves when no person and no place is on the way any more; whoever borrows the picture for a while waits for this first. */
-  async idle(max = 25000) { const t = performance.now(), busy = () => (this.going || this.hold || this.envBusy) && performance.now() - t < max; do { while (busy()) await new Promise(r => setTimeout(r, 60)); await this.e.alone(() => {}); /* somebody's small portrait may be in the making, and somebody else may be chosen meanwhile */ } while (busy()); }
+  async idle(max = WAIT + 5000) { const t = performance.now(), busy = () => (this.going || this.hold || this.envBusy) && performance.now() - t < max; do { while (busy()) await new Promise(r => setTimeout(r, 60)); await this.e.alone(() => {}); /* somebody's small portrait may be in the making, and somebody else may be chosen meanwhile */ } while (busy()); }
   /** Holds the last picture while the parts of another person come together. */
   wait(on) { this.hold = on ? performance.now() : 0; document.documentElement.classList.toggle('swapping', on); }
-  /** Resolves when hair has grown for the present settings, or after 20 seconds: a slow computer needs that long for long hair, and it would otherwise change in view. */
-  settled() { return Promise.race([Promise.resolve(this.e.hair?.ready?.()).catch(() => {}), new Promise(r => setTimeout(r, 20000))]); }
+  /** Resolves when hair has grown for the present settings, or after a minute: a slow computer needs its time for long hair, and somebody new would otherwise be seen with the hair and beard of the last one. */
+  settled() { return Promise.race([Promise.resolve(this.e.hair?.ready?.()).catch(() => {}), new Promise(r => setTimeout(r, WAIT))]); }
   /** Defaults = the scene's own defaults (own(person), if set, says where they differ for somebody) plus whatever the person brought. */
-  rebase(except) { const s = this.state(); if (except) for (const k of except) { if (k in s.p) s.p[k] = this.base.p[k]; else { const [g, n] = k.split(':'); if (n) s[g][n] = this.base[g][n]; } } /* what the visitor has changed meanwhile */ this.origin(s); const V = Object.fromEntries(Object.entries(this.virtual).map(([k, v]) => [k, v.def])); this.base = { p: { ...s.p, ...this.scene, ...this.own?.(this.e.people?.current), ...V }, face: { ...s.face }, body: { ...s.body } }; for (const k in this.moduleDefaults || {}) if (k.startsWith('acting.') && k !== 'acting.voice') this.base.p[k] = this.moduleDefaults[k]; (this.bases ??= {})[s.person] = this.base; }
+  rebase(except) { const s = this.state(); if (except) for (const k of except) { if (k in s.p) s.p[k] = this.base.p[k]; else { const [g, n] = k.split(':'); if (n) s[g][n] = this.base[g][n]; } } /* what the visitor has changed meanwhile */ this.origin(s); const V = Object.fromEntries(Object.entries(this.virtual).map(([k, v]) => [k, v.def])); this.base = { p: { ...s.p, ...this.scene, ...this.own?.(this.e.people?.current), ...V }, face: { ...s.face }, body: { ...s.body } }; for (const k in this.moduleDefaults || {}) if (k.startsWith('acting.')) this.base.p[k] = k === 'acting.voice' && this.e.acting?.given || this.moduleDefaults[k]; (this.bases ??= {})[s.person] = this.base; }
   /** Belongs to the person and not to the scene, the acting or the machine? */
   personal(k) { return !(k in this.virtual) && !this.sceneTop.has(k.split('.')[0]) && !k.startsWith('acting.') && k !== 'clothes.moving'; }
   /** Somebody from a photo comes back with what the visitor changed on them; their defaults stay what was read from the photo. s: a state, set to those values. */
@@ -94,7 +95,7 @@ export class Store {
     for (const k in o.p || {}) if (Object.hasOwn(now, k) && !SCENE_SKIP.has(k.split('.')[0]) && ok(now[k], o.p[k])) { let v = this.renamed?.[k]?.[o.p[k]] ?? o.p[k]; if (O[k] && !O[k].has(v)) continue; const r = R[k]; if (r && typeof v === 'number' && r.min != null) v = clamp(v, r.min, r.max); this.raw(k, v); n++; }
     for (const g of ['face', 'body']) for (const k in o[g] || {}) if (Number.isFinite(o[g][k])) { this.raw(`${g}:${k}`, clamp(o[g][k], -1.5, 1.5)); n++; } return n;
   }
-  async paste(text) { let o; try { o = JSON.parse(text); } catch { throw new Error('This is not a Photohuman settings text.'); } if (!o || typeof o !== 'object' || !(o.p || o.face || o.body || o.person)) throw new Error('This is not a Photohuman settings text.'); this.mark(); const c = {}; for (const k in this.base.p) c[k] = this.base.p[k]; if (o.person && this.e.people?.list.some(x => x.id === o.person)) { await this.person(o.person, { history: false }); this.plain(); } for (const k in c) if (k in this.base.p && !same(this.get(k), this.base.p[k])) this.raw(k, this.base.p[k]); this.import(o); this.emit(); this.save(); }
+  async paste(text) { let o; try { o = JSON.parse(text); } catch { throw new Error('This is not a Photohuman settings text.'); } if (!o || typeof o !== 'object' || !(o.p || o.face || o.body || o.person)) throw new Error('This is not a Photohuman settings text.'); this.mark(); const c = {}; for (const k in this.base.p) c[k] = this.base.p[k]; if (o.person && this.e.people?.find(o.person)) { await this.person(o.person, { history: false }); this.plain(); } for (const k in c) if (k in this.base.p && !same(this.get(k), this.base.p[k])) this.raw(k, this.base.p[k]); this.import(o); this.emit(); this.save(); }
   full() { return this.frozen || { ...this.export(), ...this.extra() }; } // frozen during the build-up, which borrows the lights
   /** There is something to write, when the page closes at the latest. */
   due() { return this.unsaved ||= !this.muted && !(this.guard && !this.past.length); }

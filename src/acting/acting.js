@@ -70,7 +70,7 @@ export class Acting {
   /** A new person gets a fitting voice, unless the visitor has chosen one, and does not go on with what the last one was saying. */
   setPerson(p) { if (!p || p.id === this.who?.id) return; if (this.who && this.playing !== 'video' && /^(loading|speaking)$/.test(this._status.state)) this.stop(); this.who = p; this.blinker.wake(); this.fitVoice(); }
   /** Also called each frame: the voice of somebody from a photo follows the body's figure setting. */
-  fitVoice() { const a = this.engine.params.acting, v = suits(this.who, this.h.sliders.body.figure || 0); if (v === this.given) return; if (a.voice === (this.given || VOICES[0].id)) a.voice = v; this.given = v; }
+  fitVoice() { const a = this.engine.params.acting, v = suits(this.who, this.h.sliders.body.figure || 0); if (v === this.given) return; if (a.voice !== (this.given || VOICES[0].id)) this.chosen = a.voice; /* by the visitor: it stays, even if it is the usual one of somebody in between */ if (a.voice !== this.chosen) { a.voice = v; this.chosen = null; } this.given = v; }
   /** Holds still, sound included, while a photo is rendered or the page is hidden. why: goes on when the last reason has gone. */
   pause(on = true, why = 'photo') {
     this.holds[on ? 'add' : 'delete'](why); on = this.holds.size > 0; if (on === this.paused) return;
