@@ -25,8 +25,8 @@ export class CameraRig {
     const from = copy(this.now); from.yaw = to.yaw + wrap(from.yaw - to.yaw); this.tween = { from, to, t: 0, secs };
   }
   setLens(fov) { this.goal.fov = fov; if (this.tween) this.tween.to.fov = fov; }
-  /** How far a pose may look up: the camera stays 2 cm above the floor. */
-  _low(g) { return Math.max(PITCH[0], Math.asin(clamp(((this.e.ground?.y || 0) + .02 - g.f[1]) / (this.reach * g.span), -1, 0)) / D); }
+  /** How far a pose may look up: the camera stays 2 cm above the floor. Looking at the very soles it has to look down a little. */
+  _low(g) { return Math.max(PITCH[0], Math.asin(clamp(((this.e.ground?.y || 0) + .02 - g.f[1]) / (this.reach * g.span), -1, 1)) / D); }
   /** Limits: the focus stays on the person, and more so the wider the view; the camera stays above the floor. */
   _limit(g) { const E = this.eyeY(), top = E + .13, s = g.span = clamp(g.span, ...SPAN); g.pitch = clamp(g.pitch, this._low(g), PITCH[1]); const mid = top / 2, k = clamp(s / (top * 1.1)); g.f[1] = clamp(g.f[1], lerp(.03, mid, k * k), lerp(top - .01, mid, k * k)); const x = lerp(.55, .05, clamp(s / 1.6)); g.f[0] = clamp(g.f[0], -x, x); g.f[2] = clamp(g.f[2], -.2, .24); }
   /** Distance from the focus along the view direction at which the camera is safely outside the head and body. */
@@ -59,7 +59,7 @@ export class CameraRig {
       if (!this.drag && (this.vel[0] || this.vel[1])) { g.yaw += this.vel[0] * dt; g.pitch += this.vel[1] * dt; const k = Math.exp(-dt * 4.2); this.vel[0] *= k; this.vel[1] *= k; if (Math.hypot(...this.vel) < .4) this.vel = [0, 0]; }
       if (this.spin) g.yaw += this.spin * dt; this._limit(g); const k = calm.matches ? 1 : 1 - Math.exp(-dt * 16); n.f = n.f.map((x, i) => lerp(x, g.f[i], k)); n.yaw = lerp(n.yaw, g.yaw, k); n.pitch = lerp(n.pitch, g.pitch, k); n.span = lerp(n.span, g.span, k); n.fov = lerp(n.fov, g.fov, k);
     }
-    this._focus(dt); this.frame(); const low = this._low(n); if (n.pitch < low - .02) { n.pitch = low; this.frame(); } // another lens or another shape of the frame has moved the camera back, and down
+    this._focus(dt); this.frame(); for (let i = 0, l; i < 3 && n.pitch < (l = this._low(n)) - .02; i++) { n.pitch = l; this.frame(); } // another lens or another shape of the frame has moved the camera back, and down; turning it changes its distance once more
   }
   /** The person in the middle, as they stand just now and as seen from here, at the height that suits this distance; direction and zoom stay. Close up the middle is that of the head, from ear to ear or from nose to back; farther away the hips count as well. */
   center() {
