@@ -1,7 +1,7 @@
 // The likeness of a person made from a photo, worked out away from the page. A second engine, on a canvas nobody sees, draws the person as they stand in the photo (stand.js); likeness.js compares the two. The page, its picture and its settings are not touched, and ending this worker gives back all it has used.
 // In: { base, person: { params, base, joints, eyes, albedo, relief }, photo: { file, which, fit } }; without fit the person is first looked for in the photo. On the way: { at: 0..1, step, got }. Out: { out: { percent, parts, rough, photo } } or { code, text }.
 // What the networks make of the two faces is biometric data. It never leaves this worker and ends with it; only the finished numbers go out.
-import * as L from './likeness.js'; import { VIEW, look, stage, warp } from './stand.js'; import { get } from './glr.js';
+import * as L from './likeness.js'; import { VIEW, black, look, stage, warp } from './stand.js'; import { get } from './glr.js';
 const { max, min, sqrt, round } = Math, wrong = (code, text = code) => Object.assign(new Error(text), { code }), say = m => self.postMessage(m), MODULES = ['skin', 'eyes', 'hair', 'clothes', 'glasses', 'earrings'];
 /** Resting heads of one photo, made twice, are the same but for what the skin moved afterwards; those of two photos are not. Metres, root mean square over the face. */
 export const SAME = 1.5e-3;
@@ -25,7 +25,7 @@ async function run({ base, person: p, photo: { file, which, fit } }) {
   const C = q.lookFrom(s.eye, s.centre, VIEW.span), l = q.lens(C, VIEW.size); await q.check(r, s, l, q.drawn());
   if (Object.values(face).some(v => v)) { q.strike(null); for (const k in face) H.setFace(k, face[k] || 0); await e.settled(600000); q.strike(s); await q.calm(); } // what the visitor changed comes on top of how the head stands: their nose is judged, not the pose
   tell = at('photo', .4, .5); tell(0); const pos = q.drawn(), ph = warp(photo, fit.K, s.W, l, VIEW.size), mp = await look(ph, D, S, { base }); photo = null; D.release(); if (!mp) throw wrong('no-face', 'photo'); tell(.5);
-  const m = await q.draw(C, pos, await q.light({ pos, s, L: l, ph, seen: mp }), { density: ph.density, tell: at('draw', .5, .85) }); if (away || e.gl.isContextLost()) throw wrong('memory', 'context lost'); if (!(max(...m.gain) < 10)) throw wrong('black', m.gain.join()); // for sound skin of any tone it lies between 0.3 and 2.5
+  const m = await q.draw(C, pos, await q.light({ pos, s, L: l, ph, seen: mp }), { density: ph.density, tell: at('draw', .5, .85) }); if (away || e.gl.isContextLost()) throw wrong('memory', 'context lost'); if (black(m)) throw wrong('black', `returns ${m.skin}, needs ${m.gain.join()}`);
   const mm = l.f / (1000 * C.dist), strands = m.exact.data; e.gl.getExtension('WEBGL_lose_context')?.loseContext(); e = null;
   // ---- the comparison ----
   tell = at('compare', .85, 1); tell(0); const pr = await look(m.im, D, S, { base }); D.release(); if (!pr) throw wrong('no-face', 'person'); tell(.4);

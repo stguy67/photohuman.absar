@@ -4,6 +4,8 @@ import { findLight, paint, LIN } from './light.js';
 const { min, max, abs, hypot, round, floor, tan, atan, atan2, asin } = Math, canvas = (w, h = w) => new OffscreenCanvas(w, h), wrong = (code, text) => Object.assign(new Error(text), { code });
 /** How the pictures are taken: side in pixels, passes per picture, width of what they show at the head's distance in metres. Numbers of pictures with other values cannot be compared. */
 export const VIEW = { size: 512, samples: 8, span: .36 };
+/** Is the skin of what draw() answered black, which is a fault of ours? The skin picture itself says it, before any light or slider: the darkest skin the app can give returns .03 of the light, the darkest of 340 finished skin pictures .058, a broken one 0. How much light it needs says too little: sound skin up to 2.5 times, black skin on a bright photo 13 times, but on a dark photo less than 10. */
+export const black = m => m.skin < .015 || !(max(...m.gain) < 10);
 
 /** Similarity b = s R a + t (Horn 1987). */
 function horn(a, b) {
@@ -70,12 +72,12 @@ export function stage(e, X, F, more = {}) {
     const [ew, eh] = e.env.index.size, id = 'eval_' + (++serial), bytes = paint(li, ew, eh); await put?.(id, bytes); e.env.list.push({ ...e.env.list[0], id, bytes, level: 1, behind: .5 }); return { ...li, id, spots: li.at.map((v, j) => [v, li.weight[j], li.colour.map(c => c[j])]).filter(x => x[1] > .35) };
   }
   /** The person that is loaded, in that light. How bright and which tint: light adds up, so the picture is drawn once and only its linear values are scaled until the plain skin comes out of the film curve as in the photo.
-   *  -> { im, exact, gain: what the light was multiplied with, off: how far the skin still is from the photo }. tell(share) says how far it is. */
+   *  -> { im, exact, gain: what the light was multiplied with, off: how far the skin still is from the photo, skin: how much light the skin picture returns at cheeks and jaw, as the skin module read it }. tell(share) says how far it is. */
   async function draw(C, pos, { id, spots }, { size = VIEW.size, samples = VIEW.samples, density = 1, tell = () => {} } = {}) {
     const A = e.params, take = async (n, S, from, to) => { Object.assign(e.camera, C); e.time = 0; e.frameNo = 0; const f = setInterval(() => tell(from + (to - from) * min(1, e.frameNo / n)), 200); try { return await still({ width: S, height: S, samples: n }); } finally { clearInterval(f); } };
     const avg = im => { const S = im.width, l = lens(C, S), a = [0, 0, 0], q = [0, 0, 0]; for (const [v, wt, c] of spots) { const [x, y] = l.to([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]), i = (min(S - 1, max(0, floor(y))) * S + min(S - 1, max(0, floor(x)))) * 4; for (let k = 0; k < 3; k++) { a[k] += wt * LIN[im.data[i + k]]; q[k] += wt * c[k]; } } return q.map((v, k) => v / a[k]); };
     const match = async (S, n, gain, from, to) => { await take(n, S, from, to); const h = raw(S); let im = develop(h, S, gain), f = avg(im), f0 = null, g = null; for (let i = 0; i < 12 && max(...f.map(v => abs(v - 1))) > .01; i++) { g = f.map((v, k) => { const a = g ? min(1.2, max(.35, Math.log(f0[k] / v) / Math.log(g[k]) || 1)) : 1; return min(4, max(.25, v ** (1 / a))); }); f0 = f; gain = gain.map((x, k) => x * g[k]); im = develop(h, S, gain); f = avg(im); } return { im, gain, off: max(...f.map(v => abs(v - 1))) }; };
-    A.exposure = 1; e.env.yaw = 0; await e.env.set(id); const k = A.layers.hair; A.layers.hair = 0; const m0 = await match(160, 4, [1, 1, 1], 0, .2); A.layers.hair = k; A.backdropColor = [.2, .2, .2].map((v, c) => v / m0.gain[c]); /* so that the wall behind comes out grey */ const m = await match(size, samples, m0.gain, .2, 1), x = exact(size); return { ...m, exact: x, im: soften(m.im, density) };
+    A.exposure = 1; e.env.yaw = 0; await e.env.set(id); const k = A.layers.hair; A.layers.hair = 0; const m0 = await match(160, 4, [1, 1, 1], 0, .2); A.layers.hair = k; A.backdropColor = [.2, .2, .2].map((v, c) => v / m0.gain[c]); /* so that the wall behind comes out grey */ const m = await match(size, samples, m0.gain, .2, 1), x = exact(size); return { ...m, exact: x, im: soften(m.im, density), skin: e.skin?.look?.base };
   }
   /** Which pixel is hair, clothes or anything of the person: not guessed but read from the buffers of the still drawn last (one pass of it). The segmenter takes our white hair for a hat, so only the photo is left to it. */
   function exact(S) {
