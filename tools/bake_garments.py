@@ -1183,7 +1183,7 @@ def make_sneakers(B,a):
     for s in (1,-1): m=P[:,0]*s>0; c=P[m&(P[:,1]>.14)].mean(0); k[m]=((P[m]-c)*n[0][m])[:,[0,2]].sum(1)>-.004      # only what faces outwards can hold cloth up
     k|=P[:,1]<.05; np.savez(f'{a.cache}/sneakers_layer.npz',p=r[0][k],n=n[0][k],pF=r[1][k],nF=n[1][k]); return g
 def make_pumps(B,a,id='pumps',long=.082,tip=.0052,point=.026,slim=.45,throat=.026,power=3.2):
-    """Low-cut shoes on the bare foot. They are made round the foot as it stands in the model, flat, heel and all: the app then tilts the foot until heel and ball both touch the floor (src/core/legs.js).
+    """Low-cut shoes on the bare foot. They are made round the foot as it stands in the model, flat, heel and all: the app then tilts the foot until heel and ball both touch the floor (src/core/heel.js).
     long: height of the heel, tip: its radius at the floor, point: how far the toe runs on past the toes, slim: 0 round toe .. 1 pointed, throat: where the opening ends in front (from the middle of the foot), power: how quickly the heel narrows."""
     B=B[0]; NX,NR=72,11; UP,LI,SO,HE,TI=range(5); G=[];Ug=[];U=[];Up=[];Us=[];T=[];Tp=[];Tin=[];lines=[];parts=[];tag=[]; ng=nu=0; tops=[]; hide=np.zeros(len(B.P),bool)
     arc=lambda Q,ax:np.concatenate([np.zeros_like(Q.take([0],ax)[...,0]),np.cumsum(np.linalg.norm(np.diff(Q,axis=ax),axis=-1),ax)],ax)
