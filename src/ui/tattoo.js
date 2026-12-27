@@ -2,14 +2,14 @@
 import { h, toast, clamp, calm } from './dom.js';
 import { group, choice, range } from './widgets.js';
 import { SCALP } from '../hair/styles.js';
-import { DESIGNS, drawing, read, readInks, MOST, SIZE } from '../tattoo.js';
+import { DESIGNS, drawing, read, readInks, spared, MOST, SIZE } from '../tattoo.js';
 const KEY = 'skin.tattoos', INKS = 'skin.inks', INK = [['#15181c', 'Black'], ['#3a4048', 'Faded'], ['#1f3a5c', 'Blue'], ['#1f5140', 'Green'], ['#8c1f22', 'Red'], ['#6a2c5a', 'Purple'], ['#b06a1c', 'Ochre']];
 const ROOM = 160000; // characters a picture may take: eight of them have to fit beside all other settings in the browser's storage, which holds 2.5 to 5 million
 /** Remembers the last answer: the panel asks many times a second, and pictures are long texts. */
 const once = f => { let k = [], v; return (...a) => { if (a.length !== k.length || a.some((x, i) => x !== k[i])) { v = f(...a); k = a; } return v; }; };
 export function createTattoo({ engine: E, store: S, rig, app }) {
   const H = E.human, ink = E.skin?.ink; if (!ink) return null; let on = 0, drag = null, asked = 0;
-  const pictures = once(readInks), parsed = once((t, i) => read(t, H.nBody, pictures(i))), inks = () => pictures(S.get(INKS)), list = () => parsed(S.get(KEY), S.get(INKS)).map(t => ({ ...t })), text = L => L.length ? JSON.stringify(L.map(t => ({ ...t, u: +t.u.toFixed(4), v: +t.v.toFixed(4), s: +t.s.toFixed(4), r: Math.round(t.r) }))) : '';
+  const pictures = once(readInks), parsed = once((t, i, photo) => read(t, H.nBody, pictures(i), photo && spared(E))), inks = () => pictures(S.get(INKS)), list = () => parsed(S.get(KEY), S.get(INKS), !!E.people?.current?.local).map(t => ({ ...t })), text = L => L.length ? JSON.stringify(L.map(t => ({ ...t, u: +t.u.toFixed(4), v: +t.v.toFixed(4), s: +t.s.toFixed(4), r: Math.round(t.r) }))) : '';
   const save = L => S.edit(KEY, text(L)), change = o => { const L = list(); if (L[on]) { Object.assign(L[on], o); save(L); } }, now = () => list()[on];
 
   // ---- places: a point inside the body and a direction in which the skin lies, both for the average body, and the largest size that stays clear of a collar or a strap ----
@@ -37,6 +37,9 @@ export function createTattoo({ engine: E, store: S, rig, app }) {
   /** On the eye itself, or behind it. */
   const eye = p => { const R = H.template; return H.meta.eyes.some(e => Math.hypot(...[0, 1, 2].map(k => R[p.a[0] * 3 + k] - e[k])) < e[3] * 1.35); };
 
+  /** The face of somebody made from a photo stays free. */
+  const kept = p => !!spared(E)?.(p.a[0]);
+
   /** What is under a point of the picture: {a, u, v} on the skin, 'cloth', or null. Uses the body as it stands now. */
   let pose = null; function stand() {
     const now = performance.now(); if (!pose || now - pose.t > 120) { const gl = E.gl, P = H.rtPos[H.flip], rows = Math.ceil(H.nGeo / 512), p = new Float32Array(512 * rows * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, P.fb); gl.readPixels(0, 0, 512, rows, gl.RGBA, gl.FLOAT, p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); pose = { t: now, p, m: E.vp.slice(), s: new Float32Array(H.nGeo * 3) }; const m = pose.m, W = rig.size.w, h_ = rig.size.h; for (let i = 0; i < H.nGeo; i++) { const a = p[i * 4], b = p[i * 4 + 1], c = p[i * 4 + 2], w = m[3] * a + m[7] * b + m[11] * c + m[15]; pose.s[i * 3] = ((m[0] * a + m[4] * b + m[8] * c + m[12]) / w * .5 + .5) * W; pose.s[i * 3 + 1] = (.5 - (m[1] * a + m[5] * b + m[9] * c + m[13]) / w * .5) * h_; pose.s[i * 3 + 2] = w > .05 ? 1 / w : -1; } } return pose;
@@ -59,7 +62,7 @@ export function createTattoo({ engine: E, store: S, rig, app }) {
   }
   const say = t => { if (performance.now() > asked) { asked = performance.now() + 2500; toast(t); } };
   /** Puts the chosen tattoo on a spot; false if it cannot go there. */
-  function put(p) { if (p === 'cloth') { say(`Clothes cover the skin there; ${bare()}.`); return false; } if (!p || eye(p)) return false; change({ a: p.a, u: clamp(p.u), v: clamp(p.v) }); return true; }
+  function put(p) { if (p === 'cloth') { say(`Clothes cover the skin there; ${bare()}.`); return false; } if (!p || eye(p)) return false; if (kept(p)) { say('The face of a person made from a photo stays free of tattoos.'); return false; } change({ a: p.a, u: clamp(p.u), v: clamp(p.v) }); return true; }
 
   // ---- moving it on the picture, only while the Skin tab is open: one finger drags, a second one turns it and changes its size, arrow keys go in small steps ----
   const cv = document.getElementById('view'), root = cv.parentElement, at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, live = () => app.panel?.tab === 'Skin' && rig.enabled && list().length > 0;
@@ -83,7 +86,7 @@ export function createTattoo({ engine: E, store: S, rig, app }) {
   // ---- the panel ----
   const full = () => list().length >= MOST && (toast(`There is room for ${MOST} tattoos. Remove one first.`), true);
   function add(d, more) {
-    if (full()) return; const L = list(), free = FIRST.flatMap(n => (n === MIDDLE ? [1] : [1, -1]).map(k => [n, { a: place(n, k), u: 0, v: 0 }])).find(([n, p]) => !veiled(n) && !covered(p) && !L.some(t => far(t, p) < (t.s + .07) * .5)) || ['Forearm', { a: place('Forearm', 1), u: 0, v: 0 }], most = PLACES[free[0]]()[2] || .07;
+    if (full()) return; const L = list(), free = FIRST.flatMap(n => (n === MIDDLE ? [1] : [1, -1]).map(k => [n, { a: place(n, k), u: 0, v: 0 }])).find(([n, p]) => !veiled(n) && !kept(p) && !covered(p) && !L.some(t => far(t, p) < (t.s + .07) * .5)) || ['Forearm', { a: place('Forearm', 1), u: 0, v: 0 }], most = PLACES[free[0]]()[2] || .07;
     const t = { d, ...free[1], s: Math.min(.07, most), r: 0, c: more ? '' : INK[0][0], o: .9 }; L.push(t); on = L.length - 1; S.batch({ ...more, [KEY]: text(L) }); W[2].el.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); /* its settings lie below the drawings */ look(t); toast(covered(t) ? `It is under the clothes; ${bare()}.` : 'Drag it on the skin to where it should be.', 5000);
   }
   const canvas = (w, h_) => { const c = h('canvas', { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h_)) }), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; return [c, g]; };
@@ -111,7 +114,7 @@ export function createTattoo({ engine: E, store: S, rig, app }) {
   let key = null; const chips = h('div.grid', { role: 'group', 'aria-label': 'Your tattoos', style: { '--cols': 4 }, onkeydown: step }), rest = h('div.sub');
   const val = (k, label, min, max, step, show, hint, f = 1) => range(S, { label, min, max, step, show, hint, get: () => now() ? now()[k] * f : NaN, set: v => change({ [k]: v / f }) }), W = [
     val('s', 'Size', SIZE[0] * 100, SIZE[1] * 100, .1, v => `${v.toFixed(1)} cm`, 'Width of the drawing on the skin', 100), val('r', 'Turn', -180, 180, 1, v => `${Math.round(v)}°`), val('o', 'Strength', 0, 1, .01, undefined, 'Old tattoos are paler'),
-    choice(S, { label: 'Ink', options: INK.map(([value, label]) => ({ value, label, swatch: value })), get: () => now()?.c ?? null, set: c => change({ c }) }), choice(S, { label: 'Place', options: Object.keys(PLACES).map(value => ({ value, label: value })), cols: 3, off: n => { const t = now(); return !!t && covered({ a: place(n, side(t)) }); } /* what clothes cover */, get: () => { const t = now(); return t ? where(t) : null; }, set: n => go(n) })];
+    choice(S, { label: 'Ink', options: INK.map(([value, label]) => ({ value, label, swatch: value })), get: () => now()?.c ?? null, set: c => change({ c }) }), choice(S, { label: 'Place', options: Object.keys(PLACES).map(value => ({ value, label: value })), cols: 3, off: n => { const t = now(), p = t && { a: place(n, side(t)) }; return !!t && (kept(p) || covered(p)); } /* what clothes cover, and the face of somebody from a photo */, get: () => { const t = now(); return t ? where(t) : null; }, set: n => go(n) })];
   const sides = choice(S, { name: 'Side', options: [{ value: -1, label: 'Right side' }, { value: 1, label: 'Left side' }], cols: 2, get: () => now() ? side(now()) : null, set: k => { const t = now(), n = where(t); if (side(t) === k) return; if (n) go(n, k); else { change({ a: mirror(t.a), u: 0, v: 0 }); look(now()); } } });
   const hidden = h('p.note', { hidden: true }), plain = h('button.wide', { onclick: () => change({ c: '' }) }, 'Use the picture’s own colors'); rest.append(h('p.note', null, 'Drag a tattoo on the picture to move it, or choose it here and use the arrow keys.'), chips, hidden, ...W.map(w => w.el), sides.el, plain, h('button.wide', { onclick: remove }, 'Remove this tattoo'));
   const picks = h('div.grid', { style: { '--cols': 4 } }, Object.entries(DESIGNS).map(([d, D]) => { const b = h('button.drawn.small', { 'aria-label': `Add a tattoo: ${D.label}`, onclick: () => add(d) }, D.label); b.insertAdjacentHTML('afterbegin', drawing(D)); return b; }));

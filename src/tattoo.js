@@ -23,9 +23,11 @@ const parse = t => { try { return JSON.parse(t); } catch { return null; } }, num
 export const PICTURE = /^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/, HEAVY = 700000;
 /** The visitor's own pictures: Map id -> data URL. */
 export function readInks(t) { const o = t ? parse(t) : null, m = new Map(); if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o).slice(0, MOST)) if (/^i[0-9a-z]{4,12}$/.test(k) && typeof v === 'string' && v.length < HEAVY && PICTURE.test(v)) m.set(k, v); return m; }
-/** d: design or picture, a: three vertices of the body, u v: place between them, s: size in m, r: turn in degrees, c: ink colour, '' = the picture's own colours, o: strength. */
-export function read(t, nBody, inks) {
-  const L = t ? parse(t) : null; if (!Array.isArray(L)) return []; return L.filter(x => x && typeof x === 'object' && (Object.hasOwn(DESIGNS, x.d) || inks.has(x.d)) && Array.isArray(x.a) && x.a.length === 3 && x.a.every(i => Number.isInteger(i) && i >= 0 && i < nBody)).slice(0, MOST)
+/** People made from a photo keep a free face, whatever settings, files or addresses ask for: gives which vertices belong to it, or null for invented people, who may have tattoos there. */
+export const spared = engine => { if (!engine.people?.current?.local) return null; const { template: T, nHead } = engine.human; return g => g < nHead && T[g * 3 + 1] > (T[g * 3 + 2] > .015 ? 1.476 : 1.535); };
+/** d: design or picture, a: three vertices of the body, u v: place between them, s: size in m, r: turn in degrees, c: ink colour, '' = the picture's own colours, o: strength. face: from spared(). */
+export function read(t, nBody, inks, face) {
+  const L = t ? parse(t) : null; if (!Array.isArray(L)) return []; return L.filter(x => x && typeof x === 'object' && (Object.hasOwn(DESIGNS, x.d) || inks.has(x.d)) && Array.isArray(x.a) && x.a.length === 3 && x.a.every(i => Number.isInteger(i) && i >= 0 && i < nBody && !face?.(i))).slice(0, MOST)
     .map(x => { const u = num(x.u, 0, 1, 0), v = num(x.v, 0, 1 - u, 0); return { d: x.d, a: x.a, u, v, s: num(x.s, ...SIZE, .07), r: num(x.r, -180, 180, 0), c: /^#[0-9a-f]{6}$/i.test(x.c) ? x.c : x.c === '' && !Object.hasOwn(DESIGNS, x.d) ? '' : '#15181c', o: num(x.o, 0, 1, .9) }; });
 }
 
@@ -42,7 +44,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) =>
 const carry = (u, a, b) => { const k = dot(u, b) / Math.max(1 + dot(a, b), .05); return u.map((x, i) => x - k * (a[i] + b[i])); };
 
 export function createInk(engine) {
-  const gl = engine.gl, H = engine.human; let prog, rt, pics, vao, buf, N, tris, links, shaped = -1, was = '', wasInks = '', turn = 0, loading = false, laid = new Map(); const seen = [];
+  const gl = engine.gl, H = engine.human; let prog, rt, pics, vao, buf, N, tris, links, shaped = -1, was = '', wasInks = '', face = null, turn = 0, loading = false, laid = new Map(); const seen = [];
   const self = { tex: null, box: [0, 0, 1, 1], list: [], inks: new Map(), get busy() { return loading; } };
   const params = () => engine.params.skin;
   /** One layer per tattoo: line drawings as cover only, pictures with their colours. A picture that cannot be read stays empty and does not keep the others away. */
@@ -96,7 +98,7 @@ export function createInk(engine) {
     shape(); const all = L.map(lay), { r, g: T, uv } = tris, V = [], fit = L.map(t => { const a = t.r * Math.PI / 180, c = Math.cos(a) / t.s, s = Math.sin(a) / t.s; return q => [q[0] * c - q[1] * s + .5, q[1] * c + q[0] * s + .5]; }); let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
     for (const k of laid.keys()) if (laid.size > MOST * 2) laid.delete(k); else break;
     for (let i = 0; i < T.length; i += 3) {
-      let on = null; for (let k = 0; k < L.length; k++) {
+      if (face && (face(T[i]) || face(T[i + 1]) || face(T[i + 2]))) continue; let on = null; for (let k = 0; k < L.length; k++) {
         const m = all[k]; if (!m.whole.has(i)) continue; const q = [0, 1, 2].map(j => fit[k](m.at.get(T[i + j]))); if ([0, 1].some(j => q.every(p => p[j] < 0) || q.every(p => p[j] > 1))) continue;
         on ||= [0, 1, 2].map(() => new Float32Array(MOST * 2).fill(1e5)); q.forEach((p, j) => on[j].set(p, k * 2));
       }
@@ -113,9 +115,10 @@ export function createInk(engine) {
   let done = -1;
   /** Every frame: paints again when the settings, the person or the build have changed. */
   self.update = () => {
-    const s = params(), a = typeof s.tattoos === 'string' ? s.tattoos : '', b = typeof s.inks === 'string' ? s.inks : ''; if (H.dirtyShape) return;
-    if (a !== was || b !== wasInks) {
-      if (b !== wasInks) { self.inks = readInks(b); wasInks = b; } was = a; const L = read(a, H.nBody, self.inks), mine = ++turn, need = L.map((t, i) => seen[i] === (Object.hasOwn(DESIGNS, t.d) ? t.d : self.inks.get(t.d)) ? null : [i, t.d]).filter(Boolean); if (!need.length) { loading = false; self.list = L; done = -1; }
+    const s = params(), a = typeof s.tattoos === 'string' ? s.tattoos : '', b = typeof s.inks === 'string' ? s.inks : ''; if (H.dirtyShape) return; const f = spared(engine);
+    if (a !== was || b !== wasInks || !f !== !face) {
+      face = f;
+      if (b !== wasInks) { self.inks = readInks(b); wasInks = b; } was = a; const L = read(a, H.nBody, self.inks, face), mine = ++turn, need = L.map((t, i) => seen[i] === (Object.hasOwn(DESIGNS, t.d) ? t.d : self.inks.get(t.d)) ? null : [i, t.d]).filter(Boolean); if (!need.length) { loading = false; self.list = L; done = -1; }
       else { loading = true; Promise.all(need.map(([i, d]) => layer(i, d).then(f => [i, d, f]))).then(X => { if (mine !== turn) return; for (const [i, d, f] of X) { f(); seen[i] = Object.hasOwn(DESIGNS, d) ? d : self.inks.get(d); } gl.generateMipmap(gl.TEXTURE_2D_ARRAY); self.list = L; done = -1; }).catch(e => { console.warn('tattoo: ' + (e?.message || e)); }).finally(() => { if (mine === turn) loading = false; }); return; }
     }
     if (!loading && done !== H.shapeVersion && (self.list.length || self.tex)) { done = H.shapeVersion; paint(); }
