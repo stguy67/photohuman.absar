@@ -152,15 +152,18 @@ export async function create(engine) {
   }
   /** Without sleeves the edges round arms, neck and back are seen from the side: they are elastic and lie on the skin instead of standing off it, and the cloth goes over into them within a few centimetres. E: which way is out. */
   function lie({ rest }, g, b0, D, E) {
-    const n = g.n, B = g.bindIdx, W = g.bindWgt, b = g.base, { near, thick } = g.edge ||= (() => {   // near: 1 at an edge, 0 further in; the hem at the bottom hangs free. thick: a hem is folded over, its inner side lies closer
-      const L = [], near = new Float32Array(n), thick = new Float32Array(n), R = g.ring, [r0, r1] = g.def.tight ? [.02, .075] : [.006, .05]; g.rim.forEach((r, i) => { if (r && b[i * 3 + 1] > 1.08) L.push(i * 3); });
+    const n = g.n, B = g.bindIdx, W = g.bindWgt, b = g.base, { near, thick, L, N, off, to, by } = g.edge ||= (() => {   // near: 1 at an edge, 0 further in; the hem at the bottom hangs free. thick: a hem is folded over, its inner side lies closer
+      const L = [], near = new Float32Array(n), thick = new Float32Array(n), R = g.ring, [r0, r1] = g.def.tight ? [.02, .075] : [.006, .05], off = new Uint32Array(n + 1), to = [], by = [], at = new Map(); g.rim.forEach((r, i) => { if (r && b[i * 3 + 1] > 1.08) { at.set(i, L.length); L.push(i); } });
+      const N = L.map(i => [...new Set(R.subarray(i * 8, i * 8 + 8))].filter(j => j !== i && at.has(j)).map(j => at.get(j)));   // along the edge
       for (let i = 0; i < n; i++) {
-        const q = i * 3; let d = r1 * r1; if (b[q + 1] > 1.) for (const j of L) d = Math.min(d, (b[q] - b[j]) ** 2 + (b[q + 1] - b[j + 1]) ** 2 + (b[q + 2] - b[j + 2]) ** 2); near[i] = 1 - smooth(r0, r1, Math.sqrt(d));
+        const q = i * 3, k0 = to.length; let d = r1 * r1, sum = 0; if (b[q + 1] > 1.) L.forEach((v, m) => { const j = v * 3, e = (b[q] - b[j]) ** 2 + (b[q + 1] - b[j + 1]) ** 2 + (b[q + 2] - b[j + 2]) ** 2; d = Math.min(d, e); if (e < 9e-4) { const u = v === i ? 1e9 : (1 - e / 9e-4) ** 2 / (e + 4e-6); sum += u; to.push(m); by.push(u); } }); d = Math.sqrt(d); near[i] = 1 - smooth(r0, r1, d); for (let k = k0; k < to.length; k++) by[k] *= (1 - smooth(.002, .03, d)) / sum; off[i + 1] = to.length;   // which part of the edge a vertex goes along with
         let s = 0; for (let k = 0, j = R[i * 8 + 7] * 3; k < 8; k++) { const l = R[i * 8 + k] * 3, u = [0, 1, 2].map(c => b[j + c] - b[q + c]), v = [0, 1, 2].map(c => b[l + c] - b[q + c]); s += (u[1] * v[2] - u[2] * v[1]) * E[q] + (u[2] * v[0] - u[0] * v[2]) * E[q + 1] + (u[0] * v[1] - u[1] * v[0]) * E[q + 2]; j = l; } thick[i] = s > 0 ? .0042 : .003;
-      } return { near, thick };
+      } return { near, thick, L, N, off, to, by };
     })();
-    const w = g._w ||= new Float32Array(n); for (let i = 0; i < n; i++) w[i] = b[i * 3 + 2] > .02 && b[i * 3 + 1] < 1.27 ? smooth(.1, .3, -E[i * 3 + 1]) : 0; spread(g.ctl[1], w); spread(g.ctl[1], w, true);   // under the bust it runs straight on to the ribs
+    const w = g._w ||= new Float32Array(n); for (let i = 0; i < n; i++) w[i] = b[i * 3 + 2] > .02 && b[i * 3 + 1] < 1.27 ? smooth(.1, .3, -E[i * 3 + 1]) * (1 - smooth(.09, .12, Math.abs(b[i * 3]))) : 0; spread(g.ctl[1], w); spread(g.ctl[1], w, true);   // under the bust it runs straight on to the ribs
     for (let i = 0; i < n; i++) if (near[i]) { const q = i * 3; let d = 0; for (let k = 0; k < 3; k++) { let s = b0[q + k] + D[q + k]; for (let c = 0; c < 4; c++) s -= W[i * 4 + c] * rest[B[i * 4 + c] * 3 + k]; d += s * E[q + k]; } d = (thick[i] - d) * near[i] * (1 - w[i]); for (let k = q; k < q + 3; k++) D[k] += d * E[k]; }
+    const P = L.flatMap(i => [0, 1, 2].map(k => b0[i * 3 + k] + D[i * 3 + k])), was = P.slice(), Q = P.slice(); for (let r = 0; r < 40; r++) { const h = r & 1 ? -.52 : .5; N.forEach((e, m) => { if (e.length > 1) for (let k = m * 3; k < m * 3 + 3; k++) { let s = 0; for (const j of e) s += P[j * 3 + k - m * 3]; Q[k] = P[k] + h * (s / e.length - P[k]); } }); P.splice(0, P.length, ...Q); }   // the small jags of the edge go; there and back again, so that it does not shrink
+    for (let i = 0; i < n; i++) for (let e = off[i]; e < off[i + 1]; e++) for (let k = 0; k < 3; k++) D[i * 3 + k] += by[e] * (P[to[e] * 3 + k] - was[to[e] * 3 + k]);
   }
   /** Cloth hangs: below a fuller bust or belly it falls instead of following the skin back in, and on a slimmer body it does not stand out below. Works on the distance from the middle of the body, by angle and height. */
   function hang(h, g, b0, D, E) {
