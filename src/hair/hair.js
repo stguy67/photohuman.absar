@@ -21,14 +21,14 @@ export function beardGreys(z) {
 export const DEFAULTS = {
   hair: { style: 'short', length: 1, volume: .5, curl: .5, frizz: .5, clump: .5, part: 0, ears: 0, tie: 0, hairline: .4, temples: 0, corners: 0, peak: 0, sweep: 0, fade: .5, density: 1, thinning: 0, melanin: .93, redness: .15, grey: 0, variation: .4, dye: '#7a2b4f', dyeAmount: 0, roots: .25, shine: .5, roughness: .5, wind: 0 },
   brows: { density: 1, thickness: .75, length: 1, height: 0, arch: 0, shade: 0, grey: 0 },
-  beard: { style: 'none', length: 1, density: 1, curl: .5, frizz: .5, volume: .5, clump: .5, shade: 0, redness: .25, grey: 0, patchy: 0, ...Object.fromEntries([...SHAPE.map(k => [k, 0]), ...ZONED.map(k => [k, null])]), map: null /* where it grows in the photo, see beardmap.js */ },
+  beard: { style: 'none', length: 1, density: 1, curl: .5, frizz: .5, volume: .5, clump: .5, shade: 0, redness: .25, grey: 0, patchy: 0, ...Object.fromEntries([...SHAPE.map(k => [k, 0]), ...ZONED.map(k => [k, null])]), tuftGrey: null, map: null /* where it grows in the photo, see beardmap.js */ },
   lashes: { length: 1, density: 1, curl: .5, thickness: 1 }, fuzz: .5,
 };
 /** What the groom needs from the settings; a changed string means that layer has to grow again. */
 export const shapeOf = {
   scalp: P => { const h = P.hair; return { style: scalpStyle(h.style), length: clamp(+h.length, .3, 1.8), volume: +h.volume, curl: +h.curl, frizz: +h.frizz, clump: +h.clump, part: +h.part, hairline: +h.hairline, temples: +(h.temples || 0), fade: +h.fade, density: clamp(+h.density, .2, 1.3), thinning: +h.thinning, ...(h.ears > 0 ? { ears: clamp(+h.ears) } : {}), ...(+h.tie ? { tie: clamp(+h.tie, -1, 1) } : {}), ...(+h.peak > 0 ? { peak: clamp(+h.peak) } : {}), ...(+h.sweep > 0 ? { sweep: clamp(+h.sweep) } : {}), ...(h.corners || h.temples > 1.1 ? { corners: 1 } : {}) /* up to 1.1 may come from people saved before there were corners */ }; },
   beard: P => { const b = P.beard, o = { style: beardStyle(b.style), length: clamp(+b.length, .3, 2.2), density: clamp(+b.density, 0, 1.6), curl: +b.curl, frizz: +b.frizz, volume: +b.volume, clump: +b.clump, patchy: clamp(+b.patchy || 0) };
-    const d = own(b, 'Density'), l = own(b, 'Length'), g = own(b, 'Grey'); if (any([...d, ...l])) o.zones = { density: d.map(x => clamp(+(x ?? 1), 0, 2)), length: l.map(x => clamp(+(x ?? 1), .1, 2.5)) }; if (any(g)) o.greys = g.map(x => clamp(+(x ?? 0), -1, 1));
+    const d = own(b, 'Density'), l = own(b, 'Length'), g = own(b, 'Grey'); if (any([...d, ...l])) o.zones = { density: d.map(x => clamp(+(x ?? 1), 0, 2)), length: l.map(x => clamp(+(x ?? 1), .1, 2.5)) }; if (any(g)) { o.greys = g.map(x => clamp(+(x ?? 0), -1, 1)); if (b.tuftGrey != null) o.greys.push(clamp(+b.tuftGrey, -1, 1)); }
     const a = SHAPE.map(k => clamp(+b[k] || 0, -1, 1)); if (a.some(Boolean)) o.adjust = a; if (typeof b.map === 'string' && b.map.startsWith(o.style + ':')) o.map = b.map; return o; },
   brows: P => { const b = P.brows; return { density: clamp(+b.density, 0, 1.6), thickness: clamp(+b.thickness * 1.35, .2, 1.8), length: clamp(+b.length, .4, 1.6), height: +b.height, arch: clamp(+b.arch || 0, -1, 1) }; },
   lashes: P => { const l = P.lashes; return { length: clamp(+l.length, 0, 1.6), density: clamp(+l.density, 0, 1.6), curl: +l.curl, thickness: clamp(+l.thickness, .4, 1.8) }; },
