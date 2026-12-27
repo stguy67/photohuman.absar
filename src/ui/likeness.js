@@ -69,7 +69,7 @@ export function createLikeness({ engine: E, store: S, app, el }) {
   return {
     /** Called often while the People tab is open: shows what there is, and measures somebody new on its own when nothing else is going on. */
     sync() {
-      if (!app.saved.likeness) { if (run) stop(); return draw(); } if (S.going || S.hold) return; const e = mine(); if (run && run.id !== e?.id) stop(); if (!run && e && !e.likeness?.length && !failed.has(e.id) && !others()) { const p = P.photo(e.id); if (p) return start(e, p); } draw();
+      if (!app.saved.likeness) { if (run) stop(); failed.clear(); /* off and on again is another try */ return draw(); } if (S.going || S.hold) return; const e = mine(); if (run && run.id !== e?.id) stop(); if (!run && e && !e.likeness?.length && !failed.has(e.id) && !others()) { const p = P.photo(e.id); if (p) return start(e, p); } draw();
     },
     get busy() { return !!run; },
   };
