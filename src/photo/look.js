@@ -8,7 +8,7 @@ import { shrink, box } from './segment.js';
 import { jobOf, match, settle } from './hairmatch.js';
 import { uniformsOf, DEFAULTS, beardGreys } from '../hair/hair.js';
 import { SCALP } from '../hair/styles.js';
-import { hairline, FADE } from '../hair/groom.js';
+import { hairline, fades, FADE } from '../hair/groom.js';
 import { readGlasses } from '../readglasses.js';
 import { lobesIn, readEarrings } from '../readearrings.js';
 import { rimOf, lumpOf, flowOf, roundOf, peakOf, tiedOf, bareOf } from './worn.js';
@@ -247,10 +247,10 @@ export function guessLook(photo, fit, masks, skin, rig, p = patchOf(photo, fit, 
 }
 const K_BRAID = X => X.kinds?.[3] > .7 && X.below > .06; // tight and long: hanging free it would stand out far more
 function chinPoint(fit, rig) { let b = -1, y = 9; for (let i = 0; i < rig.nHead; i++) { const x = rig.tpl[i * 3], Y = rig.tpl[i * 3 + 1], z = rig.tpl[i * 3 + 2]; if (abs(x) < .012 && z > .125 && Y < 1.51 && Y > 1.485 && fit.base[i * 3 + 1] < y) { y = fit.base[i * 3 + 1]; b = i; } } return [fit.base[b * 3], y, fit.base[b * 3 + 2]]; }
-/** Hair that is tied back or plaited shows the hairline itself, so its height (hair.hairline) and how far it comes down at the temples (hair.temples) are the ones that follow it best all round. */
+/** Hair that is tied back or plaited shows the hairline itself, so its height (hair.hairline) and how far it comes down at the temples (hair.temples) are the ones that follow it best all round. Above shaved sides it is seen too, unless hair falls onto the forehead. */
 function temples(look) {
-  const H = look.hair, L = look.measured?.line; if (!L || L.length < 9 || !SCALP[H.style]?.tie && !SCALP[H.style]?.plait) return look; let b = 1e9; const tie = SCALP[H.style].tie, W = L.map(([a, d]) => (abs(a) > 42 ? .5 : 1) * (L.some(q => q[0] === -a && q[1] > d + 8) ? .2 : 1)); /* hair against a bright window is easily missed: the side where more of it is seen counts */
-  for (let h = 0; h <= .901; h += .05) for (let t = 0; t <= (tie ? 1.501 : 1.001); t += .1) { const f = hairline(h, t), e = L.reduce((s, [a, d], i) => s + min(12, abs(d - f(abs(a)))) * W[i], 0) + .2 * t; if (e < b) b = e, H.hairline = r2(h), H.temples = r2(t); } if (tie) H.corners = 1; return look; // braids hang over the corners
+  const H = look.hair, L = look.measured?.line; const st = SCALP[H.style], cut = H.fade > 1 && !!st && fades(st) && st.flow !== 'crop' && (st.flow !== 'radial' || st.len[0] < .03); if (!L || L.length < 9 || !st?.tie && !st?.plait && !cut) return look; let b = 1e9; const tie = st.tie, W = L.map(([a, d]) => (abs(a) > 42 ? .5 : 1) * (L.some(q => q[0] === -a && q[1] > d + 8) ? .2 : 1)); /* hair against a bright window is easily missed: the side where more of it is seen counts */
+  for (let h = 0; h <= .901; h += .05) for (let t = 0; t <= (tie ? 1.501 : 1.001); t += .1) { const f = hairline(h, t, 0, cut), e = L.reduce((s, [a, d], i) => s + min(12, abs(d - f(abs(a)))) * W[i], 0) + .2 * t; if (e < b) b = e, H.hairline = r2(h), H.temples = r2(t); } if (tie || cut) H.corners = 1; return look; // braids hang over the corners
 }
 /** Generator: the look with style, length, volume, parting and hairline chosen by comparing outlines with the photo. Yields the fraction done. */
 export function* matchHair(look, fit, masks, rig, { budget, debug } = {}) {
