@@ -284,10 +284,12 @@ dialog.result{width:auto;max-width:calc(100vw - 32px);background:#0f0f0f;overflo
 #buildup h2.in{animation:cap .7s both ease-out}
 @keyframes cap{from{opacity:0}}
 #buildup>button{position:absolute;right:calc(16px + var(--sar));top:calc(16px + var(--sat));padding-inline:18px;border-radius:12px;background:#0f0f0fd1;border-color:transparent}
-#buildup .foot{position:absolute;left:50%;bottom:0;translate:-50%;width:100%;padding:min(72px,13vh) 16px calc(16px + var(--sab));background:linear-gradient(#0000,#000000b8 62%,#000000d6);display:grid;gap:11px;pointer-events:none;justify-items:center;text-align:center;color:#fff}
-#buildup .foot p{margin:0}
+#buildup .foot{position:absolute;left:50%;bottom:0;translate:-50%;width:100%;padding:0 32px calc(16px + var(--sab));display:grid;gap:11px;pointer-events:none;justify-items:center;text-align:center;color:#fff}
+#buildup .foot p{position:relative;margin:0;text-shadow:0 0 .5em #0009,0 1px .15em #0009}
+#buildup .foot p::before{content:'';position:absolute;inset:-.3em -.8em -.4em;z-index:-1;border-radius:2em;background:#00000073;filter:blur(.8em)} /* a soft shade behind the words alone: a band across the picture hid neck and collar */
+#buildup .dots+p::before{top:calc(-.3em - 14px)}
 .dots{display:flex;gap:6px}
-.dots i{width:22px;height:3px;border-radius:2px;background:#ffffff40}.dots .past{background:#ffffff8c}.dots .now{background:#fff}
+.dots i{width:22px;height:3px;border-radius:2px;background:#ffffff59}.dots .past{background:#ffffffa6}.dots .now{background:#fff}
 
 #view{transition:opacity .2s}.swapping #view{opacity:.3}
 .solo #stage{right:0}.solo:not(.sheet) #panel{display:none}.solo #app #toast,.demo #app #toast,.sheet #app #toast{translate:none}
