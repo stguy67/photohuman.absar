@@ -1,7 +1,7 @@
 // Pictures of photo and person -> numbers. Runs in Node with the ONNX Runtime the app ships (vendor/onnxruntime), one thread, so the same pictures always give the same numbers. All the measuring itself is in src/photo/likeness.js.
 import { readFileSync, existsSync } from 'fs'; import { inflateSync } from 'zlib'; import { createHash } from 'crypto'; import path from 'path'; import { fileURLToPath, pathToFileURL } from 'url';
-import { NETS, faceMatch, finder, headline, matcher, measure, regions, similarity } from '../../src/photo/likeness.js'; import { present } from './models.mjs';
-const HOME = fileURLToPath(new URL('../../', import.meta.url)); export const COHORT = fileURLToPath(new URL('cohort.json', import.meta.url));
+import { APP, NETS, faceMatch, finder, headline, matcher, measure, regions, similarity, strangers, unpack } from '../../src/photo/likeness.js'; import { present } from './models.mjs';
+const HOME = fileURLToPath(new URL('../../', import.meta.url)); export const COHORT = fileURLToPath(new URL('cohort.json', import.meta.url)), STRANGERS = path.join(HOME, 'assets/likeness/strangers.json');
 
 /** PNG file (8 bit, not interlaced, as browsers write them) -> { width, height, data: RGBA }. */
 export function png(file) {
@@ -12,9 +12,11 @@ export function png(file) {
 const plane = (im, c) => Float32Array.from({ length: im.width * im.height }, (_, i) => im.data[i * 4 + c] / 255);
 export const sha = f => createHash('sha256').update(readFileSync(f)).digest('hex');
 
-/** The renders of invented people that say what a stranger scores: { who: [{ id, photo: checksum of its photo, which }], nets: { net: { size, step, data } } }. Numbers only, 8 bit each. */
-export function cohort(file = COHORT) { if (!existsSync(file)) return null; const J = JSON.parse(readFileSync(file, 'utf8')); return J.who.map((w, i) => ({ ...w, e: Object.fromEntries(Object.entries(J.nets).map(([k, { size, step, data }]) => { const b = Buffer.from(data, 'base64'); return [k, Float32Array.from({ length: size }, (_, j) => b.readInt8(i * size + j) * step[i])]; })) })); }
+/** The renders of invented people that say what a stranger scores, see unpack() in likeness.js. */
+export const cohort = (file = COHORT) => existsSync(file) ? unpack(JSON.parse(readFileSync(file, 'utf8'))) : null;
 export function packCohort(L) { const nets = {}; for (const k in NETS) { const size = L[0].e[k].length, step = [], b = Buffer.alloc(size * L.length); L.forEach(({ e }, i) => { const s = Math.max(...e[k].map(Math.abs)) / 127; step.push(+s.toPrecision(6)); e[k].forEach((v, j) => b.writeInt8(Math.round(v / step[i]), i * size + j)); }); nets[k] = { size, step, data: b.toString('base64') }; } return { about: 'What three face networks make of the 3D persons made from photos of invented people. Only used to know how alike a photo is to a stranger. Made by evaluate.mjs --write-cohort.', who: L.map(({ id, photo, which }) => ({ id, photo, which })), nets }; }
+/** The part of it that the app needs: no names, and only the networks it has. */
+export const slim = J => ({ about: 'What two face networks make of 3D persons made from photos of invented people. Only used to know how alike a photo is to a stranger. Made by tools/evaluate/evaluate.mjs --write-cohort.', who: J.who.map(({ photo, which }) => ({ photo, which })), nets: Object.fromEntries(APP.map(k => [k, J.nets[k]])) });
 
 /** Paths of the networks; throws when one is missing. */
 export function networks() { const have = present(), missing = Object.keys(have).filter(k => !have[k]); if (missing.length) throw Object.assign(new Error(`missing: ${missing.join(', ')}. Get the face networks first: node tools/evaluate/models.mjs`), { exit: 69 }); return have; }
@@ -27,8 +29,7 @@ export async function judge(have = networks()) {
   return { look, R };
 }
 export const alike = (a, b) => Object.fromEntries(Object.keys(NETS).map(k => [k, similarity(a[k], b[k], NETS[k])]));
-/** How alike a photo is to strangers, by network. */
-export const strangers = (e, C, own) => { const L = (C || []).filter(c => !own(c)); if (L.length < 8) return { zeros: {}, n: 0 }; const zeros = {}; for (const k in NETS) zeros[k] = L.reduce((s, c) => s + similarity(e[k], c.e[k], NETS[k]), 0) / L.length; return { zeros, n: L.length }; };
+export { strangers };
 /** Shape by the second landmark network, which had no part in the fit: mean distance in mm of its 468 face points after shift, turn and scale. */
 const second = (a, b, mm) => { if (!a || !b) return null; const n = 468, p = L => Array.from({ length: n }, (_, i) => [L[i * 2], L[i * 2 + 1]]), P = p(a), Q = p(b), m = L => [0, 1].map(c => L.reduce((s, x) => s + x[c], 0) / n), u = m(P), v = m(Q); let c = 0, d = 0, e = 0; for (let i = 0; i < n; i++) { const x = Q[i][0] - v[0], y = Q[i][1] - v[1], X = P[i][0] - u[0], Y = P[i][1] - u[1]; c += x * X + y * Y; d += x * Y - y * X; e += x * x + y * y; } c /= e; d /= e; let s = 0; for (let i = 0; i < n; i++) { const x = Q[i][0] - v[0], y = Q[i][1] - v[1]; s += (c * x - d * y + u[0] - P[i][0]) ** 2 + (d * x + c * y + u[1] - P[i][1]) ** 2; } return Math.sqrt(s / n) / mm; };
 
@@ -42,5 +43,5 @@ export function twice(J, dir, other, { photo, copy, zeros }) { const v = viewOf(
 export async function score(J, dir, name, { photo, zeros }) {
   const view = viewOf(dir), v = view[name]; if (!v) throw new Error(`there is no picture of the ${name}`); if (Math.max(...v.gain) > 10) throw new Error(`the skin of the ${WHO[name]} is black or nearly so: it would need ${Math.max(...v.gain).toFixed(0)} times the light`); /* for sound skin of any tone the factor lies between 0.3 and 2.5 */ const im = png(path.join(dir, name + '.png')), ex = png(path.join(dir, name + '_exact.png')), mask = png(path.join(dir, name + '_mask.png')), inside = plane(png(path.join(dir, 'photo_inside.png')), 0);
   const strands = plane(ex, 1), hair = plane(mask, 1).map((h, i) => Math.max(h, strands[i])); // the segmenter takes white hair for a hat, and the renderer does not know that very short hair is only painted on: together they see all of it
-  const e = await J.look(im, `the picture of the ${WHO[name]}`), sim = alike(photo, e), match = faceMatch(sim, zeros), raw = measure(photoOf(dir, view, photo.picture), { picture: im, face: plane(mask, 0), hair, points: v.points }, inside, J.R, view.px_per_mm); return { ...headline(raw, match.percent), match: { ...match, similarity: sim, zeros }, light: +brightness(v.gain).toFixed(3), gain: v.gain, raw: { ...raw, second: second(view.photo.second, v.second, view.px_per_mm) }, e };
+  const e = await J.look(im, `the picture of the ${WHO[name]}`), sim = alike(photo, e), match = faceMatch(sim, zeros), two = faceMatch(Object.fromEntries(APP.map(k => [k, sim[k]])), zeros).percent, raw = measure(photoOf(dir, view, photo.picture), { picture: im, face: plane(mask, 0), hair, points: v.points }, inside, J.R, view.px_per_mm); return { ...headline(raw, match.percent), app: { percent: headline(raw, two).percent, match: two }, match: { ...match, similarity: sim, zeros }, light: +brightness(v.gain).toFixed(3), gain: v.gain, raw: { ...raw, second: second(view.photo.second, v.second, view.px_per_mm) }, e };
 }

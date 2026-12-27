@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// Fetches the face matching networks into models/face/ (or HE_MODELS/face/): fixed addresses, every file checked by its SHA-256 as it comes and once more after it was rewritten. 111 MB to load, 97 MB stay on disk.
-// Only the evaluation needs them; nothing of this is part of the app. (HE_ACCEPT=1 keeps a rewritten file whose checksum is new, for whoever changes the rewriting below.)
-//   node tools/evaluate/models.mjs
+// Fetches the face matching networks into models/face/ (or HE_MODELS/face/): fixed addresses, every file checked by its SHA-256 as it comes and once more after it was rewritten.
+// The app brings three of the four along (assets/likeness), so only AuraFace is fetched, 66 MB. With --all the other three are made again from their sources as well (111 MB to load, 97 MB stay on disk): that is how the files of the app came about.
+// (HE_ACCEPT=1 keeps a rewritten file whose checksum is new, for whoever changes the rewriting below.)
+//   node tools/evaluate/models.mjs [--all]
 import { createHash } from 'crypto'; import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'; import path from 'path'; import { fileURLToPath, pathToFileURL } from 'url'; import { execFileSync } from 'child_process';
 export const FOLDER = path.join(process.env.HE_MODELS || fileURLToPath(new URL('../../models', import.meta.url)), 'face');
 const HF = 'https://huggingface.co/', FA = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/face_recognition_model';
+const APP = fileURLToPath(new URL('../../assets/likeness', import.meta.url));
 /** out: file name and checksum of what is used in the end; from: what is fetched for it; make: how the one becomes the other. Licences: docs/CREDITS.md. */
 const LIST = [
   { out: ['yunet.onnx', '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4'], from: [[HF + 'opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx', '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4']], make: b => b },
@@ -43,13 +45,13 @@ function dlib(manifest, blob) {
 }
 
 /** Path of every network; null for what is missing or not what it should be. */
-export const present = () => Object.fromEntries(LIST.map(({ out: [name, sum] }) => { const f = path.join(FOLDER, name); return [name, existsSync(f) && sha(readFileSync(f)) === sum ? f : null]; }));
+export const present = () => Object.fromEntries(LIST.map(({ out: [name, sum] }) => [name, [FOLDER, APP].map(d => path.join(d, name)).find(f => existsSync(f) && sha(readFileSync(f)) === sum) || null]));
 async function load(url) { // curl knows the proxies of this computer, fetch does not
   try { return execFileSync('curl', ['-fsSL', '--retry', '3', url], { maxBuffer: 1 << 28 }); } catch { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  mkdirSync(FOLDER, { recursive: true }); const have = present(); let bad = 0; for (const { out: [name, sum], from, make } of LIST) {
-    if (have[name]) { console.log(name, 'is there'); continue; } const parts = []; for (const [url, want] of from) { const b = await load(url), got = sha(b); if (got !== want) { console.log(`${url} is not the expected file (${got})`); bad++; break; } parts.push(b); } if (parts.length < from.length) continue;
+  const all = process.argv.includes('--all'), have = present(); let bad = 0; mkdirSync(FOLDER, { recursive: true }); for (const { out: [name, sum], from, make } of LIST) {
+    if (have[name] && !(all && have[name].startsWith(APP))) { console.log(name, 'is there'); continue; } const parts = []; for (const [url, want] of from) { const b = await load(url), got = sha(b); if (got !== want) { console.log(`${url} is not the expected file (${got})`); bad++; break; } parts.push(b); } if (parts.length < from.length) continue;
     const b = make(...parts), got = sha(b); if (got !== sum) { console.log(`${name} came out different from what was tested (${got})`); bad++; if (!process.env.HE_ACCEPT) continue; } const f = path.join(FOLDER, name); writeFileSync(f + '.part', b); renameSync(f + '.part', f); console.log(name, (b.length / 1e6).toFixed(1) + ' MB');
   } process.exit(bad ? 1 : 0);
 }

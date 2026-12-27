@@ -19,7 +19,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `models/sam2.1-hiera-small/`, `models/lama_fp32.onnx` | cuts out furniture, paints what stood behind it (`bake_rooms.py`) | [facebook/sam2.1-hiera-small](https://huggingface.co/facebook/sam2.1-hiera-small), [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX) |
 | `models/TripoSR/` | `config.yaml`, `model.ckpt` and the folder `tsr/` of the code: turns a cut-out into a solid model (`solids.py`, for `bake_rooms.py`) | [stabilityai/TripoSR](https://huggingface.co/stabilityai/TripoSR), [VAST-AI-Research/TripoSR](https://github.com/VAST-AI-Research/TripoSR) |
 | `models/klein/` | the whole model, only for inventing new faces | [FLUX.2-klein-4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) |
-| `models/face/` | the face matching networks, only for `evaluate/`; `node tools/evaluate/models.mjs` fetches and checks them | links in `../docs/CREDITS.md` |
+| `models/face/` | the third face matching network, only for `evaluate/`; `node tools/evaluate/models.mjs` fetches and checks it. The other two and the face finder are in `../assets/likeness/`, because the app uses them too | links in `../docs/CREDITS.md` |
 | any folder | `model.tflite` and `metadata.json` of the small face network, for `photo/convert_glr.py` and `photo/bake_gnm.py` (paths are arguments) | [google/glr-v4](https://huggingface.co/google/glr-v4/tree/main/v4_0/tflite/glr_head_small) |
 | any folder | for `bake_voice.mjs`: the packed voice model as `model.bin` | `phonon-31m-en-webgpu`, link in `../docs/CREDITS.md` |
 | the same folder | `tokenizer.json` (there `tokenizer.5.0.0.json`) and the voices as `<Name>.safetensors` | `phonon-31m-en` and `phonon-voices`, links there |
@@ -43,6 +43,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `convert_nedo.py` | `assets/cloth/nedo.bin`: the network that moves the cloth, from the file `public/nedo-48.bin` of [three-drape](https://github.com/serdarozturk/three-drape) |
 | `people/*` | `assets/people/*`: the built-in people |
 | `shot.mjs` | a still of the app without a window, for tests |
+| `evaluate/models.mjs --all`, `evaluate/evaluate.mjs --write-cohort` | `assets/likeness/*`: the networks behind "Show likeness" in the app, and what strangers score |
 | `evaluate/evaluate.mjs`, `evaluate/compare.mjs` | how close people made from photos come to their photos, in percent, and what a change did to it: [`../docs/LIKENESS.md`](../docs/LIKENESS.md) |
 | `test_cloth.py` (with `cloth_ref.py`, `run_cloth.mjs`) | checks of the cloth solver against an exact solution, and pictures of them if `CLOTH_PICTURES` names a folder. `stages` and `count` take seconds, the falling and hanging sheets minutes, `sweatshirt` and `long` up to an hour without a graphics chip |
 

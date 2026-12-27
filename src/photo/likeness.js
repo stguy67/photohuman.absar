@@ -12,6 +12,8 @@ export const NETS = {
   aura: { name: 'AuraFace', file: 'auraface8.onnx', side: 112, at: ARC, mean: 127.5, scale: 1 / 127.5, hundred: .72, snapshot: .58, zero: .1 },
   dlib: { name: 'dlib', file: 'dlib.onnx', side: 150, at: [[.22733, .22140], [.75281, .22123], [.490127, .515625], [.254149, .780233], [.726104, .780233]].map(p => p.map(v => (v + .25) / 1.5)), plain: true, hundred: .63, snapshot: .55, zero: .2 },
 };
+/** The two the app compares with (31 MB); the evaluation takes all three. Never one alone: each is mistaken in its own way. */
+export const APP = ['sface', 'dlib'];
 /** The parts of the headline. weight: share in it; hundred and zero: the raw value that counts as 100 % (as close as measuring gets) and as 0 % (the average other person). The weights were fixed before the first run. The 0 % marks are what 25 strangers got on average who were drawn and measured in the same way (evaluate.mjs --controls). Do not move any of them to make a result look better; docs/LIKENESS.md says where each comes from. */
 export const PARTS = {
   match: { name: 'Face match', weight: 43, unit: '%' },
@@ -50,6 +52,10 @@ const session = (ort, model) => ort.InferenceSession.create(model, { executionPr
 export async function matcher(ort, model, net) { const s = await session(ort, model); return async (picture, points) => { const n = net.side, r = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', chip(picture, points, net), [1, 3, n, n]) }), e = Float32Array.from(r[s.outputNames[0]].data), l = net.plain ? 1 : hypot(...e); if (!(l > 0) || !e.every(Number.isFinite)) throw new Error(net.name + ' gave no answer'); return e.map(v => v / l); }; }
 /** How alike two faces are to a network: the cosine; for dlib, which was made for distances, 1 - distance, so that more alike is always more. */
 export const similarity = (e, f, net) => net.plain ? 1 - hypot(...e.map((v, i) => v - f[i])) : e.reduce((s, v, i) => s + v * f[i], 0);
+/** The renders of invented people that say what a stranger scores: { who: [{ id, photo: checksum of its photo, which }], nets: { net: { size, step, data } } }, numbers only, 8 bit each -> [{ id, photo, which, e: { net: values } }]. */
+export const unpack = J => J.who.map((w, i) => ({ ...w, e: Object.fromEntries(Object.entries(J.nets).map(([k, { size, step, data }]) => { const b = atob(data); return [k, Float32Array.from({ length: size }, (_, j) => (b.charCodeAt(i * size + j) << 24 >> 24) * step[i])]; })) }));
+/** How alike a photo is to strangers, by network: the zeros for faceMatch(). e: { net: values } of the photo; C: unpack(); own(c): is this one made from the same photo? */
+export function strangers(e, C, own = () => false) { const L = (C || []).filter(c => !own(c)); if (L.length < 8) return { zeros: {}, n: 0 }; const zeros = {}; for (const k in e) zeros[k] = L.reduce((s, c) => s + similarity(e[k], c.e[k], NETS[k]), 0) / L.length; return { zeros, n: L.length }; }
 /** YuNet, the finder OpenCV pairs with SFace -> function (picture) that answers the most certain large face { points: [[x, y] x 5], box, score }, or null. Points: eye, eye, tip of the nose, corner, corner of the mouth, the one on the left of the picture first. */
 export async function finder(ort, model) {
   const s = await session(ort, model), N = 640; return async ({ width: w, height: h, data }) => {
