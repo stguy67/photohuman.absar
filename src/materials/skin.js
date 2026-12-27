@@ -18,6 +18,11 @@ void main(){vec2 n=vec2(textureSize(tIn,0)),a=h(-.5,-.5),b=h(.5,-.5),c=h(-.5,.5)
  vec2 g=vec2(uGain,0.);vec2 s=vec2(dot((R-L)/3.*.6+(b+d-a-c)*.5*.4,g),dot((U-D)/3.*.6+(a+b-c-d)*.5*.4,g)); /* v grows upwards, rows grow downwards */
  float f=0.,w=0.;if(uFold>0.)for(int i=0;i<8;i++){float t=float(i)*.7854;vec2 q=vec2(cos(t),sin(t));float r=h(q.x*2.5,q.y*2.5).y;s+=vec2(q.x,-q.y)*r*uFold*.1;f+=r*.125;w+=h(q.x*11.,q.y*11.).y*.125;} /* folds are wide: their slope comes from a ring of eight */
  o=vec4(s*n*1e-3,((a+b+c+d)*.25).x*uGain+(f-w)*.2,dot(s,s)*1e-6*n.x*n.x);}`;
+/* The expression lines (skin_wrinkles.png) with this person's own smile lines in place of the general ones: height in mm that a smile adds, from the relief picture (mean of red and blue minus green, 82/255 for 1.2 mm). They go into the smile's layer, beside the eyes partly into the squint's. The first form answers how many such lines there are. */
+const FS_OWN = `in vec2 vUV;out vec4 o;uniform sampler2D tIn,tWrk;uniform float uGain,uHas;const vec4 WIN=vec4(.2,.6,.36,.6);float own(vec2 t,float l){vec3 c=textureLod(tIn,t,l).rgb;return (.5*(c.r+c.b)-c.g)*3.74;}
+void main(){if(uHas<0.){float s=0.;for(int i=0;i<1600;i++)s+=abs(own(vec2(.28+.44*(float(i%40)+.5)/40.,.36+.24*(float(i/40)+.5)/40.),3.));o=vec4(s/1600.);return;}
+ vec2 t=vec2(WIN.x+vUV.x*WIN.y,1.-WIN.z-(1.-vUV.y)*WIN.w);float h=0.;for(int i=0;i<8;i++){float a=float(i)*.7854;h+=own(t+vec2(cos(a),sin(a))*.0011,0.)*.125;}float eye=smoothstep(.43,.415,t.y);h*=uGain/1.2;
+ o=texture(tWrk,vUV);o.a=mix(o.a,.5+h*(1.-.35*eye),uHas);o.b=mix(o.b,.5+h*.5,uHas*eye);}`;
 /* The pictures of tools/bake_fine.py -> what the skin shader reads. Layers of tFine: 0 pored skin and 1 the net of fine lines, each xy slope *.5+.5, z how dark a pore or furrow is, w squared slope (mips of it tell what roughness was averaged away); 2 unevenness of brown, red and shine; 3 where what lies (skin_lines, never filtered). Layer 4 = the lips: slope in shares of LIPMM, depth of a groove, squared slope. */
 const FINE = 512, LIP = [.434, .437, .132, .075], LIPMM = .6; // window of the lips: u, v, width, height
 const FS_FINE = `out vec4 o;uniform sampler2D tIn;uniform int uLayer;
@@ -196,10 +201,15 @@ export async function create(engine) {
   const gl = engine.gl, H = engine.human, url = engine.base + 'tex/skin_'; engine.addDefaults({ skin: DEF });
   const [verts, m1, m2, wrk, body, ...F] = await Promise.all([imageTexture(gl, url + 'verts.png', { filter: 'nearest', aniso: 0 }), imageTexture(gl, url + 'masks.png', { aniso: 2 }), imageTexture(gl, url + 'masks2.png', { aniso: 2 }), imageTexture(gl, url + 'wrinkles.png', { aniso: 0 }), imageTexture(gl, url + 'body.png', { aniso: 2 }), ...['fine.webp', 'lines.png', 'lips.webp'].map(n => imageTexture(gl, url + n, { filter: 'nearest', aniso: 0 }))]);
   const flat = { alb: solid(gl, [196, 150, 126, 255]), rel: solid(gl, [128, 128, 128, 255]) }, none = solid(gl, [0, 0, 0, 0]), T = { tVerts: verts, ...fineTextures(gl, ...F), tM1: m1, tM2: m2, tWrk: wrk, tBody: body, tAlb: flat.alb, tDet: null, tUnder: none, tInk: none, uInk: 0, uInkBox: [0, 0, 1, 1] }, ink = createInk(engine);
-  const pDetail = new Program(gl, 'skin detail', FULL_VS, FS_DETAIL), pProbe = new Program(gl, 'skin probe', FULL_VS, FS_PROBE), probe = target(gl, 16, 1, ['RGBA32F']); let det = null;
+  const pDetail = new Program(gl, 'skin detail', FULL_VS, FS_DETAIL), pProbe = new Program(gl, 'skin probe', FULL_VS, FS_PROBE), probe = target(gl, 16, 1, ['RGBA32F']); let det = null, pOwn = null, own = null;
   const look = { mean: [.5, .3, .22], lip: [.4, .18, .16], plain: 0, melanin: .2 };
   /** Turns a relief picture into slopes with a mip chain. */
   const detail = (rel, folds) => { const n = Math.min(rel.w > 1 ? rel.w : 4, 2048); if (!det || det.w !== n) { freeTarget(gl, det); det = target(gl, n, n, ['RGBA16F']); } fullscreen(gl, pDetail, det, { tIn: rel, uGain: self.lineGain, uFold: folds ? self.foldGain : 0 }); const t = det.tex[0]; sampling(gl, t, { filter: 'mip', aniso: 4 }); T.tDet = t; };
+  /** The person's own smile lines, if the photo showed any. */
+  const smileLines = rel => {
+    T.tWrk = wrk; if (!rel) return; const read = () => { fullscreen(gl, pOwn, probe, { tIn: rel, tWrk: wrk, uGain: 1, uHas: -1 }); const d = new Float32Array(4); gl.bindFramebuffer(gl.FRAMEBUFFER, probe.fb); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, d); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return d[0]; };
+    pOwn ||= new Program(gl, 'skin smile lines', FULL_VS, FS_OWN); const has = Math.max(0, Math.min(1, (read() - .008) / .02)); self.smileLines = has; if (!has) return; own ||= target(gl, 1024, 1024, ['RGBA16F']); fullscreen(gl, pOwn, own, { tIn: rel, tWrk: wrk, uGain: self.foldGain, uHas: has }); sampling(gl, own.tex[0], { filter: 'mip' }); T.tWrk = own.tex[0];
+  };
   const probeSkin = alb => {
     fullscreen(gl, pProbe, probe, { tIn: alb }); const d = new Float32Array(64); gl.bindFramebuffer(gl.FRAMEBUFFER, probe.fb); gl.readPixels(0, 0, 16, 1, gl.RGBA, gl.FLOAT, d); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const avg = (a, b) => [0, 1, 2].map(k => { let s = 0; for (let i = a; i < b; i++) s += d[i * 4 + k]; s /= b - a; return s > .001 ? Math.min(s, 1) : .001; }), lum = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; const face = avg(4, 8), lip = avg(0, 4), rim = avg(8, 16);
@@ -229,7 +239,7 @@ export async function create(engine) {
   const range = (key, label, min, max, group, hint, step = .01) => ({ tab: 'Skin', group, key: 'skin.' + key, label, type: 'range', min, max, step, hint });
   const self = {
     material, look, ink, textures: T, lineGain: 1.4, foldGain: 1.4,
-    setPerson(p) { T.tAlb = p?.tex?.albedo || flat.alb; detail(p?.tex?.relief || flat.rel, p?.local); probeSkin(T.tAlb); },
+    setPerson(p) { T.tAlb = p?.tex?.albedo || flat.alb; detail(p?.tex?.relief || flat.rel, p?.local); smileLines(p?.local && p.tex?.relief); probeSkin(T.tAlb); },
     update(e) { const s = clamp(P().softness, 0, 3); if (self._s !== s) { self._s = s; e.params.sss = s; } ink.update(); T.tInk = ink.tex || none; T.uInk = ink.tex ? 1 : 0; T.uInkBox = ink.box; },
     controls: [
       range('tone', 'Depth', -1, 1, 'Tone', 'Lighter or darker than this person'), range('warmth', 'Warmth', -1, 1, 'Tone'), range('redness', 'Redness', -1, 1, 'Tone'), range('freckles', 'Freckles', 0, 1, 'Tone'), range('blush', 'Blush', 0, 1, 'Tone'),
