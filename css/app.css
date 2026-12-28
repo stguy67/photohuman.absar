@@ -42,11 +42,11 @@ select{min-height:var(--row);padding-block:4px;appearance:none;background:#16161
 #view.drag{cursor:grabbing}
 .plate{position:absolute;background:#0f0f0fd1;border-radius:12px}
 #brand{left:calc(12px + var(--sal));top:calc(12px + var(--sat));padding:0 13px;min-height:max(36px,var(--row));display:flex;align-items:center;gap:9px;pointer-events:none;white-space:nowrap}
+#brand img{flex:none;margin-inline:-4px -2px}
 #brand strong{font-size:14px;font-weight:620;letter-spacing:-.005em}
-#source{display:flex;align-items:center;gap:6px;align-self:stretch;margin-inline-end:-13px;padding-inline:10px 13px;color:#bebdb7;text-decoration:none;pointer-events:auto;border-radius:0 12px 12px 0;box-shadow:1px 0 #ffffff1f inset;transition:color .12s}
-#source:hover{color:#fff}#source:focus-visible{outline-offset:-3px}#source svg{width:16px;height:16px;fill:currentColor;flex:none}
-html:not(.tight) #source:has(+#fps:not(:empty)){margin-inline-end:0;padding-inline-end:4px;border-radius:0}
-#fps{color:#bebdb7;font-variant-numeric:tabular-nums}
+#source{position:static;display:flex;align-items:center;gap:6px;min-height:max(36px,var(--row));padding-inline:11px;color:#bebdb7;text-decoration:none;transition:color .12s}
+#source:hover{color:#fff}#source svg{width:16px;height:16px;fill:currentColor;flex:none}
+#fps{display:flex;align-items:center;align-self:stretch;color:#bebdb7;font-variant-numeric:tabular-nums;padding-inline-start:10px;box-shadow:1px 0 #ffffff1f inset}
 #fps:empty{display:none}
 #actions{position:absolute;right:calc(12px + var(--sar));top:calc(12px + var(--sat));display:flex;gap:8px;align-items:center;pointer-events:none}
 #actions>*{pointer-events:auto}
@@ -208,9 +208,9 @@ button.chance{display:block}
 input.text{width:100%;min-height:var(--row);border:1px solid var(--line);border-radius:var(--r);background:#161615;padding:4px 10px}
 input.text:focus{border-color:#6b6a65;outline:none}
 /* how close a person comes to the photo */
-.likeness{grid-column:1/-1;display:grid;padding-block:2px 10px}.lbody{display:grid;gap:10px;padding-top:10px}.lbody:empty{display:none}.lbody:focus{outline:none} /* only where the keyboard lands when a button goes away */
+.likeness{display:grid;font-size:12px;line-height:1.35}.likeness :is(.switch,.switch small,.note,button){font-size:12px}.likeness .switch i{width:26px;height:16px}.likeness .switch i::after{width:10px;height:10px}.likeness .switch[aria-checked=true] i::after{transform:translateX(10px)}.lbody{display:grid;gap:8px;padding-top:8px}.lbody:empty{display:none}.lbody:focus{outline:none} /* only where the keyboard lands when a button goes away */
 .lstep{display:flex;justify-content:space-between;gap:10px}.lcount,.score{font-variant-numeric:tabular-nums}.lcount{color:var(--dim)}
-.score{display:grid;gap:8px}.score p{color:var(--dim)}.score strong{font-size:30px;font-weight:600;line-height:1.1;letter-spacing:-.02em;color:var(--ink);margin-inline-end:3px}
+.score{display:grid;gap:8px}.score p{color:var(--dim)}.score strong{font-size:18px;font-weight:600;line-height:1.1;letter-spacing:-.02em;color:var(--ink);margin-inline-end:3px}
 .score dl{display:grid;grid-template-columns:auto minmax(40px,1fr) auto;gap:5px 12px;align-items:center}.score dt{color:var(--dim)}.score dd{display:contents}.score dd span{text-align:end}.score dd .none{grid-column:2/-1;color:var(--dim)}.score .bar i{transition:none}
 .score.old :is(strong,dd span){color:var(--dim)}.score.old .bar i{background:#77766f}
 .pasted{max-width:100%;max-height:44dvh;border-radius:10px;display:block;margin-inline:auto}

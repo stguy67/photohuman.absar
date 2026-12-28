@@ -1,4 +1,4 @@
-// "Show likeness" in the People tab: how close the person made from a photo comes to that photo, in percent, with its parts. Loaded only when somebody switches it on. The measuring itself happens in photo/likeness.worker.js; docs/LIKENESS.md says what the number means.
+// "Show likeness" at the bottom of the People tab: how close the person made from a photo comes to that photo, in percent, with its parts. Loaded only when somebody switches it on. The measuring itself happens in photo/likeness.worker.js; docs/LIKENESS.md says what the number means.
 import { h, clamp, quarters } from './dom.js';
 import { startWorker } from '../photo/worker.js';
 /** Raise this when people are drawn or measured in another way: numbers from before then count as old. */
@@ -53,7 +53,7 @@ export function createLikeness({ engine: E, store: S, app, el }) {
     return h('div.score' + (old ? '.old' : ''), null, h('p', null, h('strong', null, pc(x.percent)), ' ', h('span', null, old ? 'likeness, from before a change' : 'likeness to the photo')), note(MEANS), h('dl', null, Object.entries(PARTS).map(row)));
   }
   function view(e, now, bad) {
-    if (!e) return [note(P.list.some(x => x.local) ? 'Pick somebody made from a photo to see it. The others have none.' : 'Add a photo to see it. The people below have none.')];
+    if (!e) return [note(P.list.some(x => x.local) ? 'Pick somebody made from a photo to see it. The others have none.' : 'Add a photo to see it. The people here have none.')];
     if (run) { const bar = h('i'), t = h('span'), n = h('span.lcount', { 'aria-hidden': 'true' }); run.show = () => { const s = run.step === 'load' && run.got ? `${STEP.load}, ${Math.min(31, run.got / 1e6).toFixed(0)} of 31 MB` : STEP[run.step], c = `${Math.floor(run.at * 100)}%`; if (t.textContent !== s) t.textContent = s; if (n.textContent !== c) n.textContent = c; bar.style.transform = `scaleX(${run.at})`; pbar.setAttribute('aria-valuenow', Math.round(run.at * 100)); quarter(run.at, STEP[run.step]); }; const pbar = h('div.bar', { role: 'progressbar', 'aria-label': 'Measuring the likeness', 'aria-valuemin': 0, 'aria-valuemax': 100 }, bar); return [h('p.lstep', null, t, n), pbar]; }
     const L = e.likeness || [], x = now || L[0], photo = P.photo(e.id), again = photo ? btn(bad || !L.length ? 'Try again' : 'Measure again', () => start(e, photo)) : btn('Add the photo again', pick);
     if (bad) return [note(SAY[bad.code][0]), ...(!photo || SAY[bad.code][1] ? [again] : [])];
