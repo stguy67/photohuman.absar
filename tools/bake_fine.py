@@ -1,7 +1,7 @@
 """Bakes the fine skin of the head: pores, fine lines and uneven colour as tiles of true size, the grooves of the lips, and which of it lies where. Needs numpy, scipy and Pillow; everything is computed, nothing is a photo.
    skin_fine.webp   512, one repeat = 16 mm in both directions: R height of pored skin (nose, cheeks, chin), G height of the net of fine lines (forehead, lids, neck, body), both (h-LO)/(HI-LO) in mm; B unevenness of colour, .5 = none
    skin_lips.webp   1024x512 grey, window LIP of the head UV square: height in mm, (h-LLO)/(LHI-LLO)
-   skin_lines.png   128x256 RGBA (PNG: Safari leaves numbers next to a low alpha alone only there), head UV square. Upper half: millimetres along and across the skin's lines per unit of u and v (a 2x2 matrix, (byte-128)/127*1400). Lower half: R share of pored skin, G strength /2, B size /1.5, A lines of the forehead and round the eyes. Never filter the upper half: a direction may flip from one pixel to the next
+   skin_lines.png   128x256 RGBA (PNG: Safari leaves numbers next to a low alpha alone only there), head UV square. Upper half: millimetres along and across the skin's lines per unit of u and v (a 2x2 matrix, (byte-128)/127*1400). Lower half: R share of pored skin, G strength /2, B size /1.5, A where the long lines of the forehead and round the eyes run (no shader reads it yet). Never filter the upper half: a direction may flip from one pixel to the next
    The same numbers stand in src/materials/skin.js. usage: python bake_fine.py [tiles|lips|lines ...] [--look folder]"""
 import os, sys, json, numpy as np
 from scipy.ndimage import gaussian_filter as G, distance_transform_edt as edt
