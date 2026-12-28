@@ -25,18 +25,20 @@ export const PICTURE = /^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/, HEAVY 
 export function readInks(t) { const o = t ? parse(t) : null, m = new Map(); if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o).slice(0, MOST)) if (/^i[0-9a-z]{4,12}$/.test(k) && typeof v === 'string' && v.length < HEAVY && PICTURE.test(v)) m.set(k, v); return m; }
 /** People made from a photo keep a free face, whatever settings, files or addresses ask for: gives which vertices belong to it, or null for invented people, who may have tattoos there. */
 export const spared = engine => { if (!engine.people?.current?.local) return null; const { template: T, nHead } = engine.human; return g => g < nHead && T[g * 3 + 1] > (T[g * 3 + 2] > .015 ? 1.476 : 1.535); };
+/** How far below that face a vertex lies, 1 = 12 mm: a tattoo on the neck fades out towards it, along one smooth line. Never above 0 in the face itself. */
+const under = (T, g) => (1.535 - .059 * clamp((T[g * 3 + 2] + .045) / .06, 0, 1) - T[g * 3 + 1]) / .012;
 /** d: design or picture, a: three vertices of the body, u v: place between them, s: size in m, r: turn in degrees, c: ink colour, '' = the picture's own colours, o: strength. face: from spared(). */
 export function read(t, nBody, inks, face) {
   const L = t ? parse(t) : null; if (!Array.isArray(L)) return []; return L.filter(x => x && typeof x === 'object' && (Object.hasOwn(DESIGNS, x.d) || inks.has(x.d)) && Array.isArray(x.a) && x.a.length === 3 && x.a.every(i => Number.isInteger(i) && i >= 0 && i < nBody && !face?.(i))).slice(0, MOST)
     .map(x => { const u = num(x.u, 0, 1, 0), v = num(x.v, 0, 1 - u, 0); return { d: x.d, a: x.a, u, v, s: num(x.s, ...SIZE, .07), r: num(x.r, -180, 180, 0), c: /^#[0-9a-f]{6}$/i.test(x.c) ? x.c : x.c === '' && !Object.hasOwn(DESIGNS, x.d) ? '' : '#15181c', o: num(x.o, 0, 1, .9) }; });
 }
 
-const VS = `layout(location=0) in vec2 aUV;layout(location=1) in vec4 aA;layout(location=2) in vec4 aB;layout(location=3) in vec4 aC;layout(location=4) in vec4 aD;uniform vec4 uBox;uniform vec2 uOff;out vec4 vA,vB,vC,vD;void main(){vA=aA;vB=aB;vC=aC;vD=aD;gl_Position=vec4(((aUV-uBox.xy)*uBox.zw+uOff)*2.-1.,0,1);}`;
-/* vA to vD: the place on the sheet of each tattoo, 0..1, two to a vec4; far outside where it does not lie on this triangle. Colours are kept as square roots of what they add to the light (already multiplied by their cover), so that dark ink has enough steps in 8 bits. */
-const FS = `in vec4 vA,vB,vC,vD;out vec4 o;uniform int uN;uniform vec4 uI[${MOST}];uniform sampler2DArray tPic;
+const VS = `layout(location=0) in vec2 aUV;layout(location=1) in vec4 aA;layout(location=2) in vec4 aB;layout(location=3) in vec4 aC;layout(location=4) in vec4 aD;layout(location=5) in float aFree;uniform vec4 uBox;uniform vec2 uOff;out vec4 vA,vB,vC,vD;out float vFree;void main(){vA=aA;vB=aB;vC=aC;vD=aD;vFree=aFree;gl_Position=vec4(((aUV-uBox.xy)*uBox.zw+uOff)*2.-1.,0,1);}`;
+/* vA to vD: the place on the sheet of each tattoo, 0..1, two to a vec4; far outside where it does not lie on this triangle. Colours are kept as square roots of what they add to the light (already multiplied by their cover), so that dark ink has enough steps in 8 bits. vFree: fades out towards a face that stays free. */
+const FS = `in vec4 vA,vB,vC,vD;in float vFree;out vec4 o;uniform int uN;uniform vec4 uI[${MOST}];uniform sampler2DArray tPic;
 void main(){vec4 A[4]=vec4[4](vA,vB,vC,vD);o=vec4(0);
  for(int i=0;i<uN;i++){vec2 q=(i&1)==0?A[i>>1].xy:A[i>>1].zw;float m=max(length(dFdx(q)),length(dFdy(q)));vec2 b=min(q,1.-q)/max(m,1e-6)+.5;
-  if(min(b.x,b.y)>0.){vec4 p=textureLod(tPic,vec3(q.x,1.-q.y,float(i)),max(0.,log2(${PIC}.*m)));p.rgb*=p.rgb;p.rgb=mix(uI[i].rgb*p.a,p.rgb,step(uI[i].r,-.5));p*=uI[i].w*min(min(b.x,b.y),1.);o=p+o*(1.-p.a);}}
+  if(min(b.x,b.y)>0.){vec4 p=textureLod(tPic,vec3(q.x,1.-q.y,float(i)),max(0.,log2(${PIC}.*m)));p.rgb*=p.rgb;p.rgb=mix(uI[i].rgb*p.a,p.rgb,step(uI[i].r,-.5));p*=uI[i].w*min(min(b.x,b.y),1.)*smoothstep(0.,1.,vFree);o=p+o*(1.-p.a);}}
  o.rgb=sqrt(o.rgb);}`;
 const curve = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, LIN = Float32Array.from({ length: 256 }, (_, i) => curve(i / 255)), lin = h => [1, 3, 5].map(i => LIN[parseInt(h.slice(i, i + 2), 16)]), T8 = Math.PI / 4;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
@@ -94,22 +96,23 @@ export function createInk(engine) {
   }
   function paint() {
     const L = self.list; engine.reset = true; if (!L.length) { freeTarget(gl, rt); if (pics) gl.deleteTexture(pics.tex); rt = self.tex = pics = null; seen.length = 0; laid.clear(); return; }
-    if (!prog) { prog = new Program(gl, 'tattoo', VS, FS); vao = gl.createVertexArray(); buf = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); [[2, 0], [4, 8], [4, 24], [4, 40], [4, 56]].forEach(([k, o], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, 72, o); }); gl.bindVertexArray(null); }
+    if (!prog) { prog = new Program(gl, 'tattoo', VS, FS); vao = gl.createVertexArray(); buf = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); [[2, 0], [4, 8], [4, 24], [4, 40], [4, 56], [1, 72]].forEach(([k, o], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, 76, o); }); gl.bindVertexArray(null); }
     shape(); const all = L.map(lay), { r, g: T, uv } = tris, V = [], fit = L.map(t => { const a = t.r * Math.PI / 180, c = Math.cos(a) / t.s, s = Math.sin(a) / t.s; return q => [q[0] * c - q[1] * s + .5, q[1] * c + q[0] * s + .5]; }); let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
     for (const k of laid.keys()) if (laid.size > MOST * 2) laid.delete(k); else break;
+    const free = g => face && g < H.nHead ? under(H.template, g) : 1;
     for (let i = 0; i < T.length; i += 3) {
-      if (face && (face(T[i]) || face(T[i + 1]) || face(T[i + 2]))) continue; let on = null; for (let k = 0; k < L.length; k++) {
+      const F = [0, 1, 2].map(j => free(T[i + j])); if (Math.max(...F) <= 0) continue; let on = null; for (let k = 0; k < L.length; k++) {
         const m = all[k]; if (!m.whole.has(i)) continue; const q = [0, 1, 2].map(j => fit[k](m.at.get(T[i + j]))); if ([0, 1].some(j => q.every(p => p[j] < 0) || q.every(p => p[j] > 1))) continue;
         on ||= [0, 1, 2].map(() => new Float32Array(MOST * 2).fill(1e5)); q.forEach((p, j) => on[j].set(p, k * 2));
       }
-      if (on) on.forEach((q, j) => { const u = uv[r[i + j] * 2], v = uv[r[i + j] * 2 + 1]; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); V.push(u, v, ...q); });
+      if (on) on.forEach((q, j) => { const u = uv[r[i + j] * 2], v = uv[r[i + j] * 2 + 1]; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); V.push(u, v, ...q, F[j]); });
     }
     // as sharp as .2 mm on the body and .12 mm on the head; less when tattoos lie far apart, because one texture holds them all
     const small = (navigator.deviceMemory || 8) <= 4 || matchMedia('(pointer: coarse)').matches, most = Math.min(small ? 2048 : 4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)), EDGE = 16, fine = Math.min(8192, (most - EDGE * 2) / Math.max(x1 - x0, y1 - y0, 1e-3)), [w, h] = [x1 - x0, y1 - y0].map(x => Math.min(most, Math.ceil((Math.max(x, 0) * fine + EDGE * 2) / 256) * 256)); if (rt?.w !== w || rt?.h !== h) { freeTarget(gl, rt); rt = target(gl, w, h, ['RGBA8']); }
     self.box = [x0 - EDGE / fine, y0 - EDGE / fine, fine / w, fine / h]; gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW);
     gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fb); gl.viewport(0, 0, w, h); for (const c of [gl.DEPTH_TEST, gl.CULL_FACE, gl.BLEND, gl.SCISSOR_TEST]) gl.disable(c); gl.colorMask(true, true, true, true); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
     prog.use({ tPic: pics, uN: L.length, uBox: self.box, uI: Float32Array.from(L.flatMap(t => [...(t.c ? lin(t.c) : [-1, -1, -1]), 1 - (1 - t.o) ** 1.7])) });
-    for (const e of [8, 5, 3, 1.5, 0]) for (let k = 0; k < (e ? 8 : 1); k++) { prog.set({ uOff: [Math.cos(k * T8) * e / w, Math.sin(k * T8) * e / h] }); gl.drawArrays(gl.TRIANGLES, 0, V.length / 18); } // a little over the edges of every piece first, or its seams would show
+    for (const e of [8, 5, 3, 1.5, 0]) for (let k = 0; k < (e ? 8 : 1); k++) { prog.set({ uOff: [Math.cos(k * T8) * e / w, Math.sin(k * T8) * e / h] }); gl.drawArrays(gl.TRIANGLES, 0, V.length / 19); } // a little over the edges of every piece first, or its seams would show
     gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); sampling(gl, rt.tex[0], { filter: 'mip', aniso: 8 }); self.tex = rt.tex[0];
   }
   let done = -1;
