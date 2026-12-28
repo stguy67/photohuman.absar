@@ -1,12 +1,11 @@
-"""Bakes the skin module's static maps from the GNM mesh (Apache 2.0) into assets/tex/skin_*.png. Needs numpy, scipy, opencv, trimesh + embreex.
+"""Bakes the skin module's static maps from the GNM mesh (Apache 2.0) into assets/tex/skin_*.png (pores, fine lines and lips: bake_fine.py). Needs numpy, scipy, opencv, trimesh + embreex.
    skin_masks.png   head UV 1024: R lips, G oily zones, B thin tissue (light passes through), A sky visibility (mouth taken with the jaw open)
    skin_masks2.png  head UV 1024: R wet lid rims, G eyelids and eye surround, B scalp hair zone, A beard zone
    skin_verts.png   per geometry vertex, 512 wide, three blocks of 74 rows: [cos,sin of the angle round the neck rim, distance to it /.2 m, mouth lining] [eye socket, flushed areas, inner lip, -] [open directions: visibility of w = a + b.w, stored b.xyz,a as (x+2)/4]
-   skin_micro.png   tiling 512, about 15 mm: RG slope *.5+.5, B height, A slope^2 * 4
    skin_wrinkles.png head UV window WIN, 1024: height layers R brow raise (upper part) / nose scrunch (lower part), G frown, B squint, A smile; .5 = flat, full range +-.6 mm
    skin_bake.bin    what src/photo/texture.js must know about each of the first nHead vertices, 10 bytes: lips, sky visibility, oily, lid, beard, scalp, flushed, brow, nostril, distance to the neck rim /.2 m (made from masks and verts, so run it after them)
    skin_body.png    body UV 2048: R relief (.5 flat, +-1 mm), G palms and soles up to .45, nails above, B warmth (knuckles, palms, elbows, knees, soles), A sky visibility
-   usage: python bake_skin.py [masks|micro|wrinkles|body|zones ...]"""
+   usage: python bake_skin.py [masks|wrinkles|body|zones ...]"""
 import os, sys, json, numpy as np, cv2
 from scipy.ndimage import gaussian_filter as G, distance_transform_edt as edt, map_coordinates
 from scipy.spatial import cKDTree
@@ -88,25 +87,6 @@ def masks():
     il=[v for v in np.where(Rg[:,0])[0]]; lineY=np.interp(np.abs(P[il,0]),[0,abs(L[60][0])],[.5*(L[62][1]+L[66][1]),L[60][1]]); inn=np.zeros(NG); inn[il]=ss(.0032,.0004,np.abs(P[il,1]-lineY)); inn[Rg[:,2]]=1
     for b,ch,a in((0,0,c/n*.5+.5),(0,1,s/n*.5+.5),(0,2,np.clip(dd[:,0]/.2,0,1)),(0,3,Rg[:,2]),(1,0,Rg[:,3]),(1,1,np.clip(red,0,1)),(1,2,inn)): put(b,ch,a)
     V[74:148,:,3]=1; [put(2,c,np.clip((see[:,(c+1)%4]+2)/4,0,1)) for c in range(4)]; save('verts',V)
-
-def micro(S=512):
-    """Skin micro relief: a net of fine furrows round plump cells, finer secondary lines, stretched pores where furrows meet."""
-    yy,xx=np.mgrid[0:S,0:S]/S; per=lambda a:a-np.round(a)
-    def noise(f,s): # periodic smooth noise
-        g=rng.normal(size=(S,S)); F=np.fft.fft2(g); k=np.hypot(*np.meshgrid(np.fft.fftfreq(S)*S,np.fft.fftfreq(S)*S)); n=np.real(np.fft.ifft2(F*np.exp(-((k-f)/s)**2))); return n/n.std()
-    wx,wy=noise(5,3)*.006+noise(14,6)*.0022,noise(5,3)*.006+noise(14,6)*.0022
-    def cells(n,jit,sx=1.,ang=0.):          # worley F1,F2 on a torus with anisotropic metric; sample points on a jittered grid
-        gx,gy=np.meshgrid(np.arange(n),np.arange(n)); pts=np.stack([(gx+.5*(gy%2)+.5+rng.uniform(-jit,jit,(n,n)))/n,(gy+.5+rng.uniform(-jit,jit,(n,n)))/n],-1).reshape(-1,2); pts%=1; q=np.stack([(xx+wx)%1,(yy+wy)%1],-1).reshape(-1,2)
-        al=np.concatenate([pts+[i,j] for i in(-1,0,1) for j in(-1,0,1)]); M=np.array([[sx,0],[0,1/sx]])@np.array([[np.cos(ang),np.sin(ang)],[-np.sin(ang),np.cos(ang)]]); d,i=cKDTree(al@M.T).query(q@M.T,k=3); return d.reshape(S,S,3)*n,i.reshape(S,S,3)%len(pts),pts
-    d,i,_=cells(17,.36,1.12); e=d[...,1]-d[...,0]; v=d[...,2]-d[...,0]; h=1.0*(1-np.exp(-(e/.20)))-.25*np.exp(-(v/.22)**2)        # furrow net
-    hv=rng.uniform(.75,1.15,17*17)[i[...,0]]; h*=hv; h+=.10*(1-d[...,0])                                                       # each cell bulges a little differently
-    d2,_,_=cells(41,.4,1.25,.6); h+=.30*(1-np.exp(-((d2[...,1]-d2[...,0])/.22)))                                               # secondary lines
-    d3,_,_=cells(9,.42); po=np.zeros((S,S))
-    for _ in range(54):                                                                                                       # pores: tear shaped pits
-        c=rng.uniform(0,1,2); a=rng.normal(1.45,.35); r=rng.uniform(.0085,.0155); X,Y=per(xx+wx*.5-c[0]),per(yy+wy*.5-c[1]); u,w=X*np.cos(a)+Y*np.sin(a),-X*np.sin(a)+Y*np.cos(a); po=np.maximum(po,rng.uniform(.5,1)*np.exp(-((u/(r*1.55))**2+(w/r)**2)**1.3))
-    h=h-1.15*po+.05*noise(60,25); f=np.fft.fft2(h); k=np.hypot(*np.meshgrid(np.fft.fftfreq(S),np.fft.fftfreq(S))); h=np.real(np.fft.ifft2(f*np.exp(-(k/.30)**4))); h-=h.mean(); 
-    px=15./S; hmm=h*.030; gx=(np.roll(hmm,-1,1)-np.roll(hmm,1,1))/(2*px); gy=-(np.roll(hmm,-1,0)-np.roll(hmm,1,0))/(2*px); s2=gx**2+gy**2; print('micro slope rms',np.sqrt(s2.mean()),'max',np.abs(gx).max()); B=np.clip(.62+h*.30,0,1)
-    save('micro',np.stack([np.clip(gx,-1,1)*.5+.5,np.clip(gy,-1,1)*.5+.5,B,np.clip(s2*4,0,1)],-1))
 
 def wrinkles(S=1024):
     im,cov=raster(IH,P[rg].astype(np.float32),S,WIN); im=dilate(im,cov); p=G(im.astype(np.float64),(1.2,1.2,0))*1e3; x,y,z=p[...,0],p[...,1],p[...,2]; L=LM*1e3; ax=np.abs(x); side=np.where(x>0,1,0)
@@ -196,4 +176,4 @@ def zones():
     for a,b in zip(L[:-1],L[1:]): ab=b-a; t=np.clip((p-a)@ab/(ab@ab),0,1)[:,None]; r=p-a-t*ab; d=np.minimum(d,np.sqrt((r*r).sum(1)))
     o=np.stack([at(m1,0)*Rg[:n,0],vis,at(m1,1),at(m2,1),at(m2,3),at(m2,2),vt(1)[:,1],ss(.017,.007,d),ss(.60,.42,vis)*Rg[:n,6],vt(0)[:,2]],1); (np.clip(o,0,1)*255+.5).astype(np.uint8).tofile(OUT+'bake.bin'); print('bake.bin',o.shape,o.mean(0).round(3))
 if __name__=='__main__':
-    for f in sys.argv[1:] or ['masks','micro','wrinkles','body','zones']: globals()[f]()
+    for f in sys.argv[1:] or ['masks','wrinkles','body','zones']: globals()[f]()
