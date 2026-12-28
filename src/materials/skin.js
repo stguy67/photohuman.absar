@@ -103,11 +103,12 @@ void surface(inout Out o){
   float q1=dot(gu,gu),q2=dot(gv,gv),q3=dot(gu,gv),e=sqrt((q1-q2)*(q1-q2)+4.*q3*q3),st=smoothstep(.2,.6,(q1+q2-e)/(q1+q2+e+1e-9))*mix(.55,1.,hand);m2*=vec4(st,st,st,st*st); /* where the unwrapping of the body is stretched, as in the armpits, the net would become streaks */
   gF=mix(gF,(du*m2.x+dv*m2.y)*mix(1.,.6,saturate((lift-1.)/1.8)),bw);fs=mix(fs,m2.zwy*vec3(.25,1,0),bw);} /* lifted as much as a face, the back of a hand would look like leather */
  /* as strong as this person's own relief is rough around here, so a smooth face stays smooth */
- float own=head?mix(1.,clamp(pow(sqrt(textureLod(tDet,TUV(vUV),6.).a)/.0125,.5),.75,1.4),reach):1.,pore=uS1.x*mix(1.,own*mix(1.,.75,M1.b),reach)*skinny*(1.-nail),dent=fs.x*pore*min(own,1.);dent/=1.+2.*max(dent,0.); /* dent: how dark the pores are. Rough skin has deeper ones, not blacker ones */
+ float own=head?mix(1.,clamp(pow(sqrt(textureLod(tDet,TUV(vUV),6.).a)/.0125,.5),.75,1.4),reach):1.,pore=uS1.x*mix(1.,own*mix(1.,.75,M1.b),reach)*skinny*(1.-nail);
+ float calm=mix(1.,pow(max(own/.9,1.),-3.),(1.-bw)*sq(saturate((2.8-lift)/1.8))); /* close up rough skin shows its own relief: with the tiles in full on top of it, it would look like crumpled foil or scales */
+ float dent=fs.x*pore*min(own,1.)*sqrt(calm);dent/=1.+2.*max(dent,0.); /* dent: how dark the pores are. Rough skin has deeper ones, not blacker ones */
  vec4 li=vec4(0);if(head&&lips>.01){vec2 w=(vUV-vec2(${LIP[0]},${LIP[1]}))/vec2(${LIP[2]},${LIP[3]}),x=ux/vec2(${LIP[2]},${LIP[3]}),y=uy/vec2(${LIP[2]},${LIP[3]});if(min(min(w.x,w.y),min(1.-w.x,1.-w.y))>0.){li=textureGrad(tLips,TUV(w),vec2(x.x,-x.y),vec2(y.x,-y.y));li.xy=li.xy*2.-1.;li.w=max(li.w-dot(li.xy,li.xy),0.);
   float k=lips*(1.-.8*inner)*mix(.6,1.,uS1.y)*(1.-.45*saturate(.5*(uExprB.x+uExprB.y)));li*=vec4(vec3(k),k*k);}} /* a smile stretches the grooves flat */
- gF*=pore*lift*mix(1.,pow(max(own/.9,1.),-3.),(1.-bw)*sq(saturate((2.8-lift)/1.8))); /* close up rough skin shows its own relief: with the tiles in full on top of it, it would look like crumpled foil */
- gF+=${LIPMM}*(li.x*gu+li.y*gv);vec3 gR=hs.x*gu+hs.y*gv;gR*=min(1.,1.1/max(length(gR),1e-4));
+ gF=gF*pore*lift*calm+${LIPMM}*(li.x*gu+li.y*gv);vec3 gR=hs.x*gu+hs.y*gv;gR*=min(1.,1.1/max(length(gR),1e-4));
  vec4 un=(texture(tFine,vec3(hq*vec2(25.3,21.7),2))-.5)*1.3+(texture(tFine,vec3(hq.yx*vec2(41.,43.7)+.37,2))-.5)*1.5;un*=(1.-bw)*(1.-far_); /* unevenness of brown, red and shine */
  oil=saturate(oil+(un.z*.14-dent*.8)*skinny); /* pores do not shine, and the skin between them is not evenly greasy */
  vec3 Ns=normalize(Ng-(gR+gF)*relOn),Nd=normalize(Ng-(gR*.8+gF*.7)*relOn),Nr=normalize(Ng-(gR*.62+gF*.35)*relOn);
