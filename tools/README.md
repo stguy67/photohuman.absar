@@ -43,6 +43,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `photo/bake_gnm.py`, `photo/convert_glr.py` | `assets/photo/*`: the parts of GNM and the face networks that run in the browser |
 | `convert_nedo.py` | `assets/cloth/nedo.bin`: the network that moves the cloth, from the file `public/nedo-48.bin` of [three-drape](https://github.com/serdarozturk/three-drape) |
 | `people/*` | `assets/people/*`: the built-in people |
+| `blender/photohuman_import.py` | nothing: it is the add-on that opens people saved with "Save as 3D model" in Blender, see [`blender/README.md`](blender/README.md). The app links to it, so it is published with the site |
 | `shot.mjs` | a still of the app without a window, for tests |
 | `evaluate/models.mjs --all`, `evaluate/evaluate.mjs --write-cohort` | `assets/likeness/*`: the networks behind "Show likeness" in the app, and what strangers score |
 | `evaluate/evaluate.mjs`, `evaluate/compare.mjs` | how close people made from photos come to their photos, in percent, and what a change did to it: [`../docs/LIKENESS.md`](../docs/LIKENESS.md) |
