@@ -13,7 +13,7 @@ export function createLayout({ rig, quality, canvas, app }) {
     if (demo) { size(W, H); rig.rect = W > H * 1.1 ? { x: W * .27, y: 0, w: W * .73, h: H } : { x: 0, y: H * .13, w: W, h: H * .76 }; return; }
     const s = sh && stops(), v = sh ? (busy ? sheet.h : s[sheet.state]) : 0, tall = v > H * .56, vis = H - v + (sh ? 14 : 0); rig.rect = { x: 0, y: 0, w: W - (sh ? 0 : pw()), h: sh ? Math.max(16, vis - (sheet.state === 'full' || (tall && !busy) ? 6 : 52)) : H }; /* the bar needs its room only while it shows */
     let w = rig.rect.w; if (shape) w = framed(sh); else { setH(v); size(w, sh && busy ? H - s.closed + 14 : vis); } doc.classList.toggle('tall', tall && !shape);
-    doc.classList.toggle('slim', w < 320); doc.classList.toggle('tight', w < 380); doc.classList.toggle('narrow', w < 660); doc.classList.toggle('mid', w < 960);
+    doc.classList.toggle('slim', w < 320); doc.classList.toggle('tight', w < 420); doc.classList.toggle('narrow', w < 660); doc.classList.toggle('mid', w < 960);
   }
   // Render photo: its panel lies over the settings (on a phone it is a low bar), and the frame of the finished picture stands in what is left. The camera looks exactly through the middle of it, just as it does in the picture, so the canvas has the same middle and may reach past the edge of the window.
   let shape = null /* gives the shape of the picture, width / height, from the size of the view without a panel */, F = null, cur = null, glide = null, off = 0;

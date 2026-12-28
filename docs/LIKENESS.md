@@ -144,7 +144,7 @@ The tool compares a photo with the person made from it and with nothing else. It
 
 ## In the app
 
-**People → Show likeness** is off until a visitor switches it on, and then remembered like the other settings. While it is off, nothing of it is loaded, not even its code. It only concerns people made from a photo; the built-in people have no number.
+**People → Show likeness** is off until a visitor switches it on, and then remembered like the other settings. It is a tool for testing, so it is small and stands at the very bottom of the tab, below "Behind the picture". While it is off, nothing of it is loaded, not even its code. It only concerns people made from a photo; the built-in people have no number.
 
 **What it shows.** The percentage, the six parts as bars, and a line about what it means, where most people come out and what is not judged. A part below zero is shown as 0 %, one that could not be measured says so. `EDITION` in `src/ui/likeness.js` has to be raised whenever people are drawn or measured in another way, so that numbers from before count as old.
 
