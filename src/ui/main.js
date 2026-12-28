@@ -34,7 +34,7 @@ async function start(data = {}) {
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); stopped = true; S?.flush(); fail('The picture was interrupted', 'The graphics driver restarted or ran out of memory. Your settings are kept. Reload the page to carry on.'); });
   let Core; try { const [r, a] = await Promise.all([import('../core/renderer.js'), import('../assemble.js')]); Core = { ...r, ...a }; } catch (e) { return report(e); }
   try { E = new Core.Engine(canvas, { base: 'assets/' }); } catch (e) { return report(e); }
-  const scene = flat(structuredClone(Core.DEFAULTS)); if (typeof saved.p?.env === 'string') E.params.env = saved.p.env; let defaults = null, total = 0; const only = Q.get('only')?.split(','), order = Object.keys(Core.MODULES).filter(k => !only || only.includes(k)).concat('person');
+  const scene = flat(structuredClone(Core.DEFAULTS)); if (typeof saved.p?.env === 'string') E.params.env = saved.p.env; let defaults = null, total = 0; const only = Q.get('only')?.split(','); if (only?.includes('skin')) only.push('clothes'); /* nobody comes without clothes */ const order = Object.keys(Core.MODULES).filter(k => !only || only.includes(k)).concat('person');
   text('Loading the body');
   try {
     await Core.assemble(E, { only, person: Q.get('person') || saved.person,
