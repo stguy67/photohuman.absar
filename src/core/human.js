@@ -160,7 +160,6 @@ export class Human {
   normals(y, rows) { fullscreen(this.gl, this.pNrm, this.rtNrm, { tPos: this.posTex, tRing: this.tRing }, [0, y, W, rows]); }
   get posTex() { return this.rtPos[this.flip].tex[0]; } get prevPosTex() { return this.rtPos[this.flip ^ 1].tex[0]; } get nrmTex() { return this.rtNrm.tex[0]; }
   /** CPU position of a geometry vertex in the rest pose (person + sliders, no expression). */
-  restPos(i) { return [this.rest[i * 3], this.rest[i * 3 + 1], this.rest[i * 3 + 2]]; }
 }
 /** onProgress(bytes so far) starts again from 0 if a try fails. */
 export const fetchBytes = (url, onProgress) => download(url, async r => {
