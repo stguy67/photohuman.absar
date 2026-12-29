@@ -1,7 +1,7 @@
 // What glasses are made of: acetate (plain, tortoiseshell or see-through) and metal as an ordinary opaque surface, lenses and nose pads blended over the finished picture in the hair pass, so brows and lashes stay visible behind them.
 import { Program } from '../core/gl.js';
 import { MeshMaterial } from '../core/renderer.js';
-const lin = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => { v /= 255; return v < .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); };
+import { hexLinear } from '../core/math.js';
 /** Mirror colour and roughness; a coat of paint replaces both. */
 export const METALS = { gold: [.94, .69, .36, .2], silver: [.86, .87, .88, .2], rose: [.93, .62, .49, .2], gunmetal: [.27, .28, .30, .26], black: '#0b0b0c' };
 const VERT = `layout(location=0) in vec3 aP;layout(location=1) in vec3 aN;layout(location=2) in vec4 aT;uniform mat4 uM,uMP;out vec4 vT;`;
@@ -45,8 +45,8 @@ const SHADE_VS = `${VERT}uniform int uLight;void main(){vT=aT;gl_Position=uLMat[
 
 /** look: {color, metal, tint, tintColor} as entries of COLORS and TINTS. */
 export function lookOf({ color, coated, tint, tintColor }) {
-  const own = METALS[color.metal], paint = typeof own === 'string' ? own : coated && color.coat ? color.acetate : null, c = lin(tintColor.swatch), mx = Math.max(...c), k = Math.min(1, Math.max(0, tint));
-  return { uBody: [...lin(color.acetate || '#141416'), color.pattern || 0], uMark: [...lin(color.second || color.acetate || '#141416'), color.clear || (color.pattern ? .8 : 0)], uMetal: Array.isArray(own) ? own : METALS.gunmetal, uPaint: [...lin(paint || '#000000'), paint ? 1 : 0], uTint: [...c.map(v => ((v / mx) ** .7 * .25) ** (k * 1.15)), k], uStop: k > .02 ? 1 - .25 ** (k * 1.05) * .95 : 0 };
+  const own = METALS[color.metal], paint = typeof own === 'string' ? own : coated && color.coat ? color.acetate : null, c = hexLinear(tintColor.swatch), mx = Math.max(...c), k = Math.min(1, Math.max(0, tint));
+  return { uBody: [...hexLinear(color.acetate || '#141416'), color.pattern || 0], uMark: [...hexLinear(color.second || color.acetate || '#141416'), color.clear || (color.pattern ? .8 : 0)], uMetal: Array.isArray(own) ? own : METALS.gunmetal, uPaint: [...hexLinear(paint || '#000000'), paint ? 1 : 0], uTint: [...c.map(v => ((v / mx) ** .7 * .25) ** (k * 1.15)), k], uStop: k > .02 ? 1 - .25 ** (k * 1.05) * .95 : 0 };
 }
 /** g: the module; g.frame and g.lens are {vao, count}, g.uniforms() the matrices, colours and how far the glasses have appeared. */
 export function createGlass(engine, g) {

@@ -48,5 +48,9 @@ export function rotAbout(r, p, o = new Float32Array(16)) {
   return o;
 }
 export const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+/** sRGB to linear light: one value 0..1, a table for the 256 steps of a picture, and a picker's hex colour as [r,g,b] (an array is taken as linear already). */
+export const linear = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+export const LINEAR = Float32Array.from({ length: 256 }, (_, i) => linear(i / 255));
+export const hexLinear = c => { if (Array.isArray(c)) return c; const n = parseInt(String(c).replace('#', ''), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => linear(v / 255)); };
 /** Small deterministic random generator. */
 export function rng(seed = 1) { let s = seed >>> 0 || 1; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

@@ -2,13 +2,12 @@
 // Static maps come from tools/bake_skin.py (assets/tex/skin_*); the person supplies albedo and relief in head UV.
 import { LIPS } from './mouth.js';
 import { MeshMaterial, drawBody } from '../core/renderer.js';
+import { hexLinear } from '../core/math.js';
 import { Program, FULL_VS, fullscreen, target, freeTarget, imageTexture, solid, sampling, freeTex } from '../core/gl.js';
 import { VERTEX } from '../shaders/common.glsl.js';
 import { CLAY } from './clay.js';
 import { createInk } from '../tattoo.js';
 
-/* picker colours are sRGB hex; arrays are taken as linear */
-const lin = c => Array.isArray(c) ? c : [1, 3, 5].map(i => { const v = (parseInt(String(c).slice(i, i + 2), 16) || 0) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
 const RIM_V = .0427;                        // bottom edge of the head UV square = the seam round the neck and shoulders
 const DEF = { tone: 0, warmth: 0, redness: 0, freckles: 0, shine: 1, pores: 1, relief: 1, wrinkles: 1, softness: 1, fuzz: 1, lipColor: '#ad4b4e', lipTint: 0, lipGloss: 0, blush: 0, stubble: 0, scalp: 0, stubbleColor: '#3f3530', tattoos: '', inks: '' };
 
@@ -212,7 +211,7 @@ export async function create(engine) {
   const uniforms = (e, pass) => {
     if (pass !== 'SHADE') return {}; const s = P(), under = e.hair?.under; T.tUnder = under?.tex || none; const lum = clamp(look.base * Math.exp(-1.4 * s.tone * .9), .01, .9); look.melanin = clamp((-Math.log(lum) - .9) / 2.0, 0, 1);
     const arm = e.human.jointIndex.left_arm * 3 + 1; /* the shoulder says how much higher the armpits of this person are than those of the template */
-    return { ...T, uTall: e.human.templateJoints[arm] / e.human.joints[arm], uLift: e.clothes?.worn.some(g => g.def.sleeveless) ? e.clothes.still ? [1, 1] /* a 3D file: its arms may go anywhere */ : lift(e.human) : [0, 0], ...(engine.eyes?.mouth?.lipUniforms() || {}), uS0: [s.tone, s.redness, s.freckles, s.shine], uS1: [s.pores, s.relief, s.wrinkles, s.lipTint], uS2: [s.stubble, s.blush, look.plain, look.melanin], uS3: [s.warmth, s.fuzz, s.lipGloss, s.softness], uLipC: lin(s.lipColor), uStub: [...lin(s.stubbleColor), s.scalp], uMean: look.mean, uLipM: look.lip, uUnder: under?.tex ? 1 : 0 };
+    return { ...T, uTall: e.human.templateJoints[arm] / e.human.joints[arm], uLift: e.clothes?.worn.some(g => g.def.sleeveless) ? e.clothes.still ? [1, 1] /* a 3D file: its arms may go anywhere */ : lift(e.human) : [0, 0], ...(engine.eyes?.mouth?.lipUniforms() || {}), uS0: [s.tone, s.redness, s.freckles, s.shine], uS1: [s.pores, s.relief, s.wrinkles, s.lipTint], uS2: [s.stubble, s.blush, look.plain, look.melanin], uS3: [s.warmth, s.fuzz, s.lipGloss, s.softness], uLipC: hexLinear(s.lipColor), uStub: [...hexLinear(s.stubbleColor), s.scalp], uMean: look.mean, uLipM: look.lip, uUnder: under?.tex ? 1 : 0 };
   };
   // wireframe: one instance per quad edge; the body only when nothing is worn over it
   const edges = m => { const x = H.a['idx_' + m], g = H.a.rGeo, S = new Set(); for (let i = 0; i < x.length; i += 6) for (const [a, b] of [[0, 1], [1, 2], [4, 5], [5, 0]]) { const p = g[x[i + a]], q = g[x[i + b]]; S.add(p < q ? p * 65536 + q : q * 65536 + p); } const o = new Uint16Array(S.size * 2); let k = 0; for (const e of S) { o[k++] = e / 65536; o[k++] = e % 65536; } return o; };

@@ -3,6 +3,7 @@
 // All lengths inside the shader are millimetres for an eyeball of 14.5 mm; other sizes are scaled to that. Textures come from tools/bake_eyes.py.
 import { MeshMaterial } from '../core/renderer.js';
 import { imageTexture, download } from '../core/gl.js';
+import { hexLinear } from '../core/math.js';
 import { CLAY } from './clay.js';
 import { createMouth } from './mouth.js';
 const RS = 14.6, RC = 7.95, ZC = 8.27;            // same numbers as in tools/bake_eyes.py
@@ -15,8 +16,7 @@ export const IRIS = {
   hazel: { label: 'Hazel', c: ['#5f5c40', '#77562f', '#a39466'] }, green: { label: 'Green', c: ['#5f6b61', '#80714c', '#9ca69a'] }, blue: { label: 'Blue', c: ['#5a6d7d', '#767b77', '#a4b3bd'] },
   greyblue: { label: 'Gray blue', c: ['#5c6f7c', '#757873', '#abb9c1'] }, grey: { label: 'Gray', c: ['#707474', '#7a766c', '#b8bab8'] },
 };
-const lin = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
-export const hexLin = h => { const n = parseInt(String(h).replace('#', '').replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3').slice(0, 6), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255].map(x => lin(x / 255)); };
+export const hexLin = h => hexLinear(String(h).replace('#', '').replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3').slice(0, 6));
 /** Turns a preset name, a hex colour or a linear [r,g,b] into the three iris tones (linear). */
 export function irisTones(c) {
   if (typeof c === 'string' && IRIS[c]) return IRIS[c].c.map(hexLin); const a = Array.isArray(c) ? c.slice(0, 3) : hexLin(c || '#6a4326'), l = .2126 * a[0] + .7152 * a[1] + .0722 * a[2];

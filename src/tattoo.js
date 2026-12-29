@@ -2,6 +2,7 @@
 // Every picture hangs on a triangle of the body, so it stays in its place in every pose and build, and keeps its size in metres. It is laid round arms and necks as a sheet of paper would be, not thrown on like a slide (lay()).
 // The texture holds the part of the body's UV that has ink on it (uInkBox); the head's own square lies in the free top left quarter of that UV. Settings: skin.tattoos, a JSON text [{d, a, u, v, s, r, c, o}] (see read()), and skin.inks, a JSON text {id: data URL} with the visitor's own pictures.
 import { Program, freeTarget, target, sampling } from './core/gl.js';
+import { LINEAR as LIN, hexLinear } from './core/math.js';
 export const MOST = 8, SIZE = [.015, .25]; const PIC = 512, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 // ---- designs: SVG paths on a square of 100, filled and drawn as lines ----
@@ -40,7 +41,7 @@ void main(){vec4 A[4]=vec4[4](vA,vB,vC,vD);o=vec4(0);
  for(int i=0;i<uN;i++){vec2 q=(i&1)==0?A[i>>1].xy:A[i>>1].zw;float m=max(length(dFdx(q)),length(dFdy(q)));vec2 b=min(q,1.-q)/max(m,1e-6)+.5;
   if(min(b.x,b.y)>0.){vec4 p=textureLod(tPic,vec3(q.x,1.-q.y,float(i)),max(0.,log2(${PIC}.*m)));p.rgb*=p.rgb;p.rgb=mix(uI[i].rgb*p.a,p.rgb,step(uI[i].r,-.5));p*=uI[i].w*min(min(b.x,b.y),1.)*smoothstep(0.,1.,vFree);o=p+o*(1.-p.a);}}
  o.rgb=sqrt(o.rgb);}`;
-const curve = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, LIN = Float32Array.from({ length: 256 }, (_, i) => curve(i / 255)), lin = h => [1, 3, 5].map(i => LIN[parseInt(h.slice(i, i + 2), 16)]), T8 = Math.PI / 4;
+const T8 = Math.PI / 4;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
 /** A direction u in the surface with normal a, carried over to the surface with normal b by the shortest turn. */
 const carry = (u, a, b) => { const k = dot(u, b) / Math.max(1 + dot(a, b), .05); return u.map((x, i) => x - k * (a[i] + b[i])); };
@@ -111,7 +112,7 @@ export function createInk(engine) {
     const small = (navigator.deviceMemory || 8) <= 4 || matchMedia('(pointer: coarse)').matches, most = Math.min(small ? 2048 : 4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)), EDGE = 16, fine = Math.min(8192, (most - EDGE * 2) / Math.max(x1 - x0, y1 - y0, 1e-3)), [w, h] = [x1 - x0, y1 - y0].map(x => Math.min(most, Math.ceil((Math.max(x, 0) * fine + EDGE * 2) / 256) * 256)); if (rt?.w !== w || rt?.h !== h) { freeTarget(gl, rt); rt = target(gl, w, h, ['RGBA8']); }
     self.box = [x0 - EDGE / fine, y0 - EDGE / fine, fine / w, fine / h]; gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW);
     gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fb); gl.viewport(0, 0, w, h); for (const c of [gl.DEPTH_TEST, gl.CULL_FACE, gl.BLEND, gl.SCISSOR_TEST]) gl.disable(c); gl.colorMask(true, true, true, true); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
-    prog.use({ tPic: pics, uN: L.length, uBox: self.box, uI: Float32Array.from(L.flatMap(t => [...(t.c ? lin(t.c) : [-1, -1, -1]), 1 - (1 - t.o) ** 1.7])) });
+    prog.use({ tPic: pics, uN: L.length, uBox: self.box, uI: Float32Array.from(L.flatMap(t => [...(t.c ? hexLinear(t.c) : [-1, -1, -1]), 1 - (1 - t.o) ** 1.7])) });
     for (const e of [8, 5, 3, 1.5, 0]) for (let k = 0; k < (e ? 8 : 1); k++) { prog.set({ uOff: [Math.cos(k * T8) * e / w, Math.sin(k * T8) * e / h] }); gl.drawArrays(gl.TRIANGLES, 0, V.length / 19); } // a little over the edges of every piece first, or its seams would show
     gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); sampling(gl, rt.tex[0], { filter: 'mip', aniso: 8 }); self.tex = rt.tex[0];
   }

@@ -1,7 +1,8 @@
 // Photos that say little about somebody's colors: black-and-white or brown-toned ones, and ones that are far too dark or too bright.
 // mend() hands the later steps a picture they can read, and says how far to trust it. An ordinary photo passes through untouched.
+import { LINEAR as LIN } from '../core/math.js';
 const { min, max, exp, log, round, floor } = Math, sat = x => x < 0 ? 0 : x > 1 ? 1 : x, ss = (a, b, x) => { x = sat((x - a) / (b - a)); return x * x * (3 - 2 * x); }, lum = (r, g, b) => .2126 * r + .7152 * g + .0722 * b;
-const LIN = Float32Array.from({ length: 256 }, (_, i) => i <= 10 ? i / 255 / 12.92 : ((i / 255 + .055) / 1.055) ** 2.4), ENC = Uint8Array.from({ length: 4097 }, (_, i) => { const x = (i / 4096) ** 2; return round((x <= .0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - .055) * 255); }), enc = x => ENC[Math.sqrt(sat(x)) * 4096 + .5 | 0];
+const ENC = Uint8Array.from({ length: 4097 }, (_, i) => { const x = (i / 4096) ** 2; return round((x <= .0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - .055) * 255); }), enc = x => ENC[Math.sqrt(sat(x)) * 4096 + .5 | 0];
 const at = (v, q) => { if (!v.length) return 0; const s = Float32Array.from(v).sort(); return s[round(q * (s.length - 1))]; }, along = (T, x) => { let i = 0; while (i < T.length - 2 && T[i + 1][0] < x) i++; const [a, b] = [T[i], T[i + 1]], t = sat((x - a[0]) / (b[0] - a[0])); return [1, 2].map(k => a[k] + (b[k] - a[k]) * t); };
 // [ln brightness, ln R/Y, ln B/Y] of ordinary skin as photos show it; the same for hair, by its brightness when the skin has .25. Light hair stays grey: without color blond looks the same, and is rarer
 const SKIN = [[-4.2, .25, -.28], [-3.1, .4, -.42], [-2.5, .49, -.58], [-1.8, .5, -.66], [-1, .38, -.45], [-.5, .23, -.26]], HAIR = [[.008, .1, -.1], [.03, .3, -.4], [.07, .38, -.6], [.12, .3, -.45], [.17, .02, -.04]], LIPS = [.15, -.01], IRIS = [.5, -.7];

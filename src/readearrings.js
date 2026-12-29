@@ -1,6 +1,7 @@
 // Tells from a photo whether somebody wears earrings and which of ours come closest. The segmenter (photo/segment.js) looks at both lobes from close up and says whether something is worn there and about where;
 // the photo itself then says what: our shapes are laid over it where they would hang on this very head, and the colours on them give the metal. Better none than a wrong one. Pure functions, run in the look worker.
 import { STYLES, SIZE, lobeParts, measureLobes } from './jewels.js';
+import { linear } from './core/math.js';
 const { abs, min, max, hypot, sqrt, round, floor, PI, cos, sin } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), q_ = (v, q) => { const s = v.slice().sort((a, b) => a - b); return s[clamp(round(q * (s.length - 1)), 0, s.length - 1)] ?? 0; }, lum = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
 const VIEWS = [160, 110, 70], WEIGHT = [.3, .3, .4], G = 2, X0 = -36, Y0 = -14, W = 2 * 36 * G + 1, H = 86 * G + 1; // sides of the close-ups in mm and what each counts; the grid all is compared on: G points per mm round the hole
 const SURE = .28, HOOP = .2; // how sure the network must be; a hoop is told by its shape as well. Bare lobes stay below .15
@@ -69,7 +70,7 @@ function look(E, photo, fit, pose, masks) {
   if (R.kind) { R.colours ||= px.filter(([x, y]) => S[at(x, y)] > peak * .52).map(([x, y]) => see(x, y)).filter(Boolean); R.skin = skinBy(E, masks, S, see); }
   return R;
 }
-const LIGHT = Float32Array.from({ length: 256 }, (_, i) => Math.cbrt(i <= 10 ? i / 255 / 12.92 : ((i / 255 + .055) / 1.055) ** 2.4)), far = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const LIGHT = Float32Array.from({ length: 256 }, (_, i) => Math.cbrt(linear(i / 255))), far = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** The photo beside a lobe: (mm right of the hole, mm below it) -> cube roots of linear red, green, blue, in which equal steps look about equal. */
 function sampler({ data: d, width: w, height: h }, { x, y, ppm }) {
   return (u, v) => { const X = x + u * ppm - .5, Y = y + v * ppm - .5, i = floor(X), j = floor(Y), a = X - i, b = Y - j; if (i < 0 || j < 0 || i > w - 2 || j > h - 2) return null; const o = (j * w + i) * 4, q = o + w * 4, c = [0, 0, 0]; for (let e = 0; e < 3; e++) c[e] = (LIGHT[d[o + e]] * (1 - a) + LIGHT[d[o + 4 + e]] * a) * (1 - b) + (LIGHT[d[q + e]] * (1 - a) + LIGHT[d[q + 4 + e]] * a) * b; return c; };

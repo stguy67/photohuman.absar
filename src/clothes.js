@@ -1,11 +1,12 @@
 // The wardrobe: loads simulated garments (assets/garments, made by tools/bake_garments.py), fits them to the current body and colours them.
 import { unpack, fetchBytes } from './core/human.js';
+import { hexLinear } from './core/math.js';
 import { imageTexture, picture, plainPixels, sampling, freeTex, download } from './core/gl.js';
 import { createCloth, createFuzz, TILES, SLOTS } from './materials/cloth.js';
 import { Cloth } from './cloth/cloth.js';
 import { lining, HEM } from './cloth/lining.js';
 
-const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, lin = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const COLORS = { 'Off-white': '#e6e5e0', White: '#f1f1ee', Olive: '#7b846a', Sand: '#c3ae8d', 'Heather gray': '#a3a4a3', Charcoal: '#3a3c3f', Black: '#1b1b1d', Navy: '#28324a', 'Dusty blue': '#7d92a8', Burgundy: '#5e2430', Rust: '#a4583a', Mustard: '#bd8f3c', 'Forest green': '#2f4a3a', Blush: '#d3a9a0' };
 const BOTTOM_COLORS = { 'Dark indigo': '#222c43', 'Mid blue': '#5a7290', 'Light wash': '#93a6b8', 'Washed black': '#33353a', Khaki: '#a28d6d', Stone: '#c4b8a2', 'Olive drab': '#5f6048', Navy: '#28303f', Black: '#1b1b1d' };
 const SHOE_COLORS = { White: '#eeeeea', Black: '#1d1d1f', Grey: '#8d9092', Navy: '#2a3550', Tan: '#a57c52', Olive: '#6d7257' };
@@ -45,7 +46,6 @@ export const GARMENTS = {
 };
 /** Fabric tiles a garment needs as it was made; loose fibres are cut from the fleece. */
 const tilesOf = d => [...new Set(d.slots.map(s => FAB[s.fab || s].tile).concat(d.fuzz ? 'fleece' : []))];
-const hexLin = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => lin(v / 255)); };
 const plain = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '').replace('grey', 'gray'), ALL = Object.fromEntries(Object.entries({ ...COLORS, ...BOTTOM_COLORS, ...SHOE_COLORS, Cream: '#e4dcc8', Gray: '#8d9092', Red: '#8e2f2b', Blue: '#3c5a86', Green: '#4d6b4f', Brown: '#6a4b36', Denim: '#4a6484' }).map(([k, v]) => [plain(k), v]));
 /** Accepts '#rrggbb', a preset name, or [r,g,b] in 0..1 sRGB. */
 export const toHex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('') : /^#[0-9a-f]{6}$/i.test(c || '') ? c : ALL[plain(c)] || '#8a8a88';
@@ -126,9 +126,9 @@ export async function create(engine) {
   function tint(force) {
     const c = engine.params.clothes, own = cut(), have = own ? tiles.need(own) : 1, k = JSON.stringify(c) + have; if (!force && (k === tintKey || !have)) return; tintKey = k;   /* a fabric on its way: everything stays as it is until it has arrived; one that cannot be had: as made */
     for (const g of worn) {
-      const main = hexLin(toHex(g.def.kind === 'top' || g.def.kind === 'under' ? c.topColor : g.def.kind === 'bottom' ? c.bottomColor : c.shoeColor)); g.uCol = new Float32Array(SLOTS * 4); g.uMat = new Float32Array(SLOTS * 4); g.uMat2 = new Float32Array(SLOTS * 4);
-      for (let i = 0; i < SLOTS; i++) { const s = g.def.slots[Math.min(i, g.def.slots.length - 1)], f = FAB[i === 0 && g.def.kind === 'top' && own && have > 0 ? c.fabric : s.fab || s], t = TILES[f.tile], to = s.to ? hexLin(s.to) : [.8, .8, .8], col = s.color ? hexLin(s.color) : s.mix ? main.map((v, k) => v * (s.dim || 1) * (1 - s.mix) + to[k] * s.mix) : main, weft = f.weft ? .12 + .5 * Math.sqrt(main[0] * .2126 + main[1] * .7152 + main[2] * .0722) : 0;   /* the undyed cross threads show less on dark denim */ g.uCol.set([...col.map(v => Math.min(.9, v * GAIN[f.tile])), f.sheen], i * 4); g.uMat.set([t[0], (f.scale || 1) / t[1], f.relief, f.rough], i * 4); g.uMat2.set([f.depth, f.yarn, f.wash, weft], i * 4); }
-      const tm = g.def.threadMix, tc = tm && hexLin(tm[1]), th = g.def.thread ? hexLin(g.def.thread) : tm ? main.map((v, k) => v + (tc[k] - v) * tm[0]) : main.map(v => v * 1.08 + .01); g.uThread = [...th, g.def.stitch ?? .5];
+      const main = hexLinear(toHex(g.def.kind === 'top' || g.def.kind === 'under' ? c.topColor : g.def.kind === 'bottom' ? c.bottomColor : c.shoeColor)); g.uCol = new Float32Array(SLOTS * 4); g.uMat = new Float32Array(SLOTS * 4); g.uMat2 = new Float32Array(SLOTS * 4);
+      for (let i = 0; i < SLOTS; i++) { const s = g.def.slots[Math.min(i, g.def.slots.length - 1)], f = FAB[i === 0 && g.def.kind === 'top' && own && have > 0 ? c.fabric : s.fab || s], t = TILES[f.tile], to = s.to ? hexLinear(s.to) : [.8, .8, .8], col = s.color ? hexLinear(s.color) : s.mix ? main.map((v, k) => v * (s.dim || 1) * (1 - s.mix) + to[k] * s.mix) : main, weft = f.weft ? .12 + .5 * Math.sqrt(main[0] * .2126 + main[1] * .7152 + main[2] * .0722) : 0;   /* the undyed cross threads show less on dark denim */ g.uCol.set([...col.map(v => Math.min(.9, v * GAIN[f.tile])), f.sheen], i * 4); g.uMat.set([t[0], (f.scale || 1) / t[1], f.relief, f.rough], i * 4); g.uMat2.set([f.depth, f.yarn, f.wash, weft], i * 4); }
+      const tm = g.def.threadMix, tc = tm && hexLinear(tm[1]), th = g.def.thread ? hexLinear(g.def.thread) : tm ? main.map((v, k) => v + (tc[k] - v) * tm[0]) : main.map(v => v * 1.08 + .01); g.uThread = [...th, g.def.stitch ?? .5];
     }
   }
 

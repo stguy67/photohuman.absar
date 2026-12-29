@@ -2,6 +2,7 @@
 // guessLook() is a pure function of its inputs. It works in a small upright picture of the head ("patch") in which every pixel knows its place on the template head,
 // so "brow", "moustache" or "forehead" mean the same thing for every face and every angle. hairmatch.js then grows candidate styles and compares outlines.
 // readLook() does both in look.worker.js, or in slices on the page when workers are blocked.
+import { LINEAR as LIN } from '../core/math.js';
 import { raster } from './texture.js';
 import { shrink } from './segment.js';
 import { jobOf, match, settle } from './hairmatch.js';
@@ -13,7 +14,7 @@ import { lobesIn, readEarrings } from '../readearrings.js';
 import { rimOf, lumpOf, flowOf, roundOf, peakOf, tiedOf, bareOf } from './worn.js';
 import { runJob } from './worker.js';
 const { abs, min, max, exp, log, sqrt, floor, round, hypot, atan2, PI, sin, cos } = Math, sat = x => x < 0 ? 0 : x > 1 ? 1 : x, clamp = (x, a, b) => x < a ? a : x > b ? b : x, ss = (a, b, x) => { x = sat((x - a) / (b - a)); return x * x * (3 - 2 * x); };
-const LIN = Float32Array.from({ length: 256 }, (_, i) => i <= 10 ? i / 255 / 12.92 : ((i / 255 + .055) / 1.055) ** 2.4), enc = v => v <= .0031308 ? v * 12.92 : 1.055 * max(v, 0) ** (1 / 2.4) - .055, lum = (r, g, b) => .2126 * r + .7152 * g + .0722 * b;
+const enc = v => v <= .0031308 ? v * 12.92 : 1.055 * max(v, 0) ** (1 / 2.4) - .055, lum = (r, g, b) => .2126 * r + .7152 * g + .0722 * b;
 const hex = c => '#' + c.map(v => round(sat(enc(v)) * 255).toString(16).padStart(2, '0')).join(''), q_ = (v, q) => { if (!v.length) return NaN; const s = Float32Array.from(v).sort(); return s[clamp(round(q * (s.length - 1)), 0, s.length - 1)]; }, med = v => q_(v, .5), r2 = x => round(x * 100) / 100;
 
 /** What the look needs to know about the mesh. */
