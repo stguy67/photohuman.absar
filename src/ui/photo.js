@@ -39,11 +39,9 @@ export function createPhoto({ engine: E, store: S, rig, app }) {
       P.hairSamples = 2; P.shadowSize = Math.max(P.shadowSize, 2048); // hundreds of passes smooth hair by themselves, so memory goes to resolution instead
       const { w: a } = rig.crop, b = a * h_ / w; rig.frame({ x: 0, y: 0, w: a, h: b }, { w: a, h: b }, rig.now); E.focus = sharp; // the same as before, only without what is around the frame
       E.render(1e-3); // the first pass may take a while, and until then the canvas would be black
-      let t0 = 0, f0 = 0, owed = 0, each = 30, tp = performance.now(); const px = new Float32Array(4), gl = E.gl;
-      // Drawing calls return before the graphics chip is done. Reading one pixel waits for it, so at most a few dozen milliseconds of work queue up and Cancel, the bar and the time left stay honest.
-      const settle = () => { const R = E.rt?.hist?.[E.hi]; if (++owed * each < 45 || !R?.fb) return; gl.bindFramebuffer(gl.FRAMEBUFFER, R.fb); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); const n = performance.now(); each = (each + (n - tp) / owed) / 2; tp = n; owed = 0; };
+      let t0 = 0, f0 = 0;
       await new Promise(r => setTimeout(r, 30));
-      im = await E.renderPhoto({ width: w, height: h_, samples: o.samples, budgetMs: 0, signal: ctl.signal, onProgress(f) { settle(); const n = performance.now(); if (!t0) { t0 = n; f0 = f; } bar.firstChild.style.transform = `scaleX(${f})`; bar.setAttribute('aria-valuenow', Math.round(f * 100)); const p = Math.round(f * 100), left = (n - t0) / Math.max(1e-6, f - f0) * (1 - f) / 1000; st.textContent = n - t0 > 1500 ? `${p}%, ${time(left)}` : `${p}%`; if (f < 1) tell(f, `${Math.floor(f * 4) * 25} percent, ${time(left)}`); } });
+      im = await E.renderPhoto({ width: w, height: h_, samples: o.samples, budgetMs: 0, signal: ctl.signal, onProgress(f) { const n = performance.now(); if (!t0) { t0 = n; f0 = f; } bar.firstChild.style.transform = `scaleX(${f})`; bar.setAttribute('aria-valuenow', Math.round(f * 100)); const p = Math.round(f * 100), left = (n - t0) / Math.max(1e-6, f - f0) * (1 - f) / 1000; st.textContent = n - t0 > 1500 ? `${p}%, ${time(left)}` : `${p}%`; if (f < 1) tell(f, `${Math.floor(f * 4) * 25} percent, ${time(left)}`); } });
       if (E.gl.getError() === E.gl.OUT_OF_MEMORY) throw new Error('memory');
     } catch (e) { err = e; console.warn(e); } finally { Object.assign(P, keep); api?.pause?.(false); app.lock(false); pop.classList.remove('working'); work.hidden = true; said.textContent = ''; ctl = null; /* the panel stays, with the same view: after Cancel, and behind the finished picture */ if (!im) go.focus({ preventScroll: true }); }
     if (err) toast('The picture could not be finished. Try a smaller size.'); else if (im) await result(im);

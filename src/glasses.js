@@ -1,5 +1,6 @@
 // Glasses: one pair on the head, rebuilt when the head, the style or the size changes, moved with the head and pushed by brows and cheeks. Costs nothing while nobody wears any.
 import { createGlass, lookOf } from './materials/glass.js';
+import { upload } from './materials/small.js';
 import { FRAMES, COLORS, TINTS, isWire, drawing, headParts, measuring, fitting } from './frames.js';
 const { hypot, min, max, abs } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x));
 
@@ -34,11 +35,7 @@ export class Glasses {
   }
   *_steps(o, key, dress) {
     const E = this.engine, H = E.human, parts = this.parts ||= headParts(H.template, Uint32Array.from(H.a.idx_skinHead, r => H.a.rGeo[r]), H.a.region, H.meta.eyes);
-    try { if (this.shape !== H.shapeVersion || !this.head) { yield; this.shape = H.shapeVersion; this.head = yield* measuring(H.rest, H.eyes, parts); yield; } const g = yield* fitting(this.head, o); this.frame = this._upload(this.frame, g.frame); this.lens = this._upload(this.lens, g.lens); this.info = g.info; this.clear = o.clear; this.watch = null; this.key = key; dress(); yield; const w = g.wall(); yield; this._watch(w); } catch (e) { console.warn('glasses: ' + (e.stack || e)); this.frame = null; this.key = key; }
-  }
-  _upload(o, m) {
-    const gl = this.engine.gl; if (!o) { o = { vao: gl.createVertexArray(), vb: gl.createBuffer(), eb: gl.createBuffer() }; gl.bindVertexArray(o.vao); gl.bindBuffer(gl.ARRAY_BUFFER, o.vb); for (const [l, n, a] of [[0, 3, 0], [1, 3, 12], [2, 4, 24]]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 40, a); } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.eb); }
-    gl.bindVertexArray(o.vao); gl.bindBuffer(gl.ARRAY_BUFFER, o.vb); gl.bufferData(gl.ARRAY_BUFFER, m.data, gl.DYNAMIC_DRAW); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.index, gl.DYNAMIC_DRAW); gl.bindVertexArray(null); o.count = m.index.length; return o;
+    try { if (this.shape !== H.shapeVersion || !this.head) { yield; this.shape = H.shapeVersion; this.head = yield* measuring(H.rest, H.eyes, parts); yield; } const g = yield* fitting(this.head, o); this.frame = upload(this.engine.gl, this.frame, g.frame); this.lens = upload(this.engine.gl, this.lens, g.lens); this.info = g.info; this.clear = o.clear; this.watch = null; this.key = key; dress(); yield; const w = g.wall(); yield; this._watch(w); } catch (e) { console.warn('glasses: ' + (e.stack || e)); this.frame = null; this.key = key; }
   }
   /** Skin that expressions move against the glasses: brows and cheeks near the rims, and the sides of the nose that carry them. */
   _watch(wall) {

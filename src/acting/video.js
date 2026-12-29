@@ -1,6 +1,7 @@
 // "Use a video of a face": follows the face in a video from the person's device and copies its movement (never its looks). Nothing leaves the page.
 import { DEG, clamp, smooth } from '../core/math.js';
 import { weights } from './face.js';
+import { openWorker } from '../photo/worker.js';
 // MediaPipe's 52 blendshape names -> our controls. The four eyeLook* pairs turn the eyeballs instead.
 const L2 = (n, o) => ({ [n + 'Left']: Object.fromEntries(Object.entries(o).map(([k, v]) => [k + '_l', v])), [n + 'Right']: Object.fromEntries(Object.entries(o).map(([k, v]) => [k + '_r', v])) });
 const MAP = {
@@ -20,13 +21,12 @@ export class FaceVideo {
   /** Starts the face finder once. */
   _finder() {
     return this.finder ||= (async () => {
-      const src = new URL('./video.worker.js', import.meta.url).href, wait = w => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('no answer')), 60000); w.onmessage = ({ data }) => { clearTimeout(t); data.ready ? ok(w) : no(new Error(data.error)); }; w.onerror = e => { clearTimeout(t); no(new Error(e.message || 'worker')); }; w.postMessage({ init: this.vendor }); });
-      for (const f of [() => new Worker(src), () => new Worker(URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(src)})`], { type: 'text/javascript' })))]) { let w; try { w = f(); await wait(w); return { w, find: m => new Promise((ok, no) => { w.onmessage = ({ data }) => data.error ? no(new Error(data.error)) : ok(data); w.postMessage(m, [m.frame]); }) }; } catch (e) { w?.terminate(); console.info('face finder worker:', e.message); } }
-      const { FaceLandmarker } = await import(this.vendor + 'vision_bundle.mjs'), v = this.vendor, lm = await FaceLandmarker.createFromOptions({ wasmLoaderPath: v + 'vision_wasm_internal.js', wasmBinaryPath: v + 'vision_wasm_internal.wasm' }, { baseOptions: { modelAssetPath: v + 'face_landmarker.task', delegate: 'CPU' }, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true }); let last = -1;
-      return { w: { terminate: () => lm.close() }, find: async m => { last = Math.max(last + 1, m.ms); const r = lm.detectForVideo(m.frame, last); m.frame.close?.(); const s = r.faceBlendshapes?.[0]?.categories, x = r.facialTransformationMatrixes?.[0]?.data; return { t: m.t, found: !!(s && x), shapes: s && Float32Array.from(s, c => c.score), names: s?.map(c => c.categoryName), m: x }; } };
+      const w = await openWorker(new URL('./video.worker.js', import.meta.url).href, { init: this.vendor }, { name: 'face finder', classic: true, wait: 60000, ready: d => { if (!d.ready) throw new Error(d.error); return true; } });
+      if (w) return { close: () => w.terminate(), find: m => new Promise((ok, no) => { w.onmessage = ({ data }) => data.error ? no(new Error(data.error)) : ok(data); w.postMessage(m, [m.frame]); }) };
+      const F = await (await import('./video.core.js')).faceFinder(this.vendor); return { close: F.close, find: async m => F.find(m) };
     })().catch(e => { this.finder = null; throw e; });
   }
-  _rest() { clearTimeout(this.nap); this.nap = setTimeout(() => { if (this.element) return; this.finder?.then(f => f.w.terminate(), () => {}); this.finder = null; }, IDLE); }
+  _rest() { clearTimeout(this.nap); this.nap = setTimeout(() => { if (this.element) return; this.finder?.then(f => f.close(), () => {}); this.finder = null; }, IDLE); }
   /** Plays the video out of sight and copies the face as it goes. Resolves when the video is over; rejects with .friendly text if it cannot be used. */
   async use(file) {
     this.stop(); const A = this.A, id = ++this.id, gone = () => this.id !== id; A.report({ state: 'loading', text: 'Getting ready to follow the face…', busy: true }); const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; const url = URL.createObjectURL(file); let made = null, seen = 0, looked = 0; this.element = v;

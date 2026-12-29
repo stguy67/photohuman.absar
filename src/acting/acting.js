@@ -35,7 +35,7 @@ export class Acting {
     this.warm = this.set({ lip_corner_puller_l: .2, lip_corner_puller_r: .16, cheek_raiser: .2, lid_tightener: .1, outer_brow_raiser: .1, inner_brow_raiser: .06 }); this.w = new Float32Array(68); this.blinker = new Blink(); this.gazer = new Gaze(); this.breath = new Breath(); this.micro = new Micro(this.set); this.posture = new Posture(); this.body = new Body(); this.gazer.onBig = a => { if (this.life > .5) this.blinker.ask(a > 18 ? .6 : .3); };
     this.clipOut = { e: new Float32Array(68), h: [0, 0, 0], lean: 0, sh: 0, laugh: 0, gaze: null, blink: 0 }; this.clips = Object.fromEntries(Object.entries(CLIPS).map(([k, d]) => [k, new Clip(H, d)])); this.clip = null; this.clipW = 0; this.moves = []; this.J = Array.from({ length: 6 }, ident); this.L = ident();
     this.t = 0; this.life = 1; this.laughT = this.glow = this.hush = 0; this.off = false; this.paused = false; this.holds = new Set(); this.run = 0; this.flipSide = 1; this.playing = null; this.mg = [0, 0]; this.follow = [{ x: 0, v: 0 }, { x: 0, v: 0 }]; this.gone = false; this.still = .35; this.far = 2.2; this.mus = {}; this.mix = null;
-    this.cbs = new Set(); this._status = { state: 'idle', text: '', progress: null, busy: false, error: null };
+    this._status = { state: 'idle', text: '', progress: null, busy: false, error: null };
     this.talk = new Talk(this); this.video = new FaceVideo(this);
     this.voices = VOICES; this.performances = [{ id: 'speech', label: 'Speech' }, { id: 'feelings', label: 'Feelings' }, { id: 'range', label: 'Whole range' }]; this.motions = Object.entries(MOTIONS).map(([id, m]) => ({ id, label: m.label }));
     const C = (group, o) => ({ tab: 'Acting', group, ...o }), opt = a => a.map(([value, label]) => ({ value, label }));
@@ -52,8 +52,7 @@ export class Acting {
   get busy() { return this._status.busy; }
   /** For engine.settled(): the face can always be drawn, nothing here is built in the background. */
   ready() { return Promise.resolve(); }
-  onStatus(cb) { this.cbs.add(cb); cb(this._status); return () => this.cbs.delete(cb); }
-  report(p) { this._status = { ...this._status, busy: false, progress: null, error: null, ...p }; for (const f of this.cbs) try { f(this._status); } catch (e) { console.warn(e); } }
+  report(p) { this._status = { ...this._status, busy: false, progress: null, error: null, ...p }; }
   /** Speaks a text. Resolves when the person has finished (or was stopped). */
   say(text, { voice } = {}) { this._quit(); return this.talk.say(text, voice || this.engine.params.acting.voice); }
   /** Gets the voice ready while somebody is still typing. */

@@ -18,7 +18,7 @@ Everything runs in the visitor's browser. The photo is never uploaded or stored:
 | `src/photo/segment.js`, `look.js`, `person.js`, `src/people.js` | hair/skin mask, guess of hair style, colours, beard; runs all steps; stores people |
 | `src/photo/likeness.js`, `likeness.worker.js`, `stand.js`, `light.js`, `again.js`, `src/ui/likeness.js`, `assets/likeness/*` | how close the person comes to the photo, in percent; off until a visitor asks for it, see [LIKENESS.md](LIKENESS.md) |
 | `src/photo/worn.js` | how hair is worn: tied (tail, bun or just pulled back) or loose, which way its strands run, bare scalp |
-| `src/photo/worker.js` | `startWorker(url, classic)` for the skin, look and segment workers, see below |
+| `src/photo/worker.js` | how every worker of the app starts, see below: `runJob()` for one that does a single job and is ended (skin, look, segment), `openWorker()` for one that stays (fit, voice, face finder), `answered()` and `startWorker()` for the rest |
 | `src/photo/mend.js` | photos without color, far too dark or far too bright, see below |
 | `src/readglasses.js`, `src/frames.js` | which of our frames comes closest to the glasses in the photo |
 | `src/readearrings.js`, `src/jewels.js` | whether earrings are worn and which of ours come closest |

@@ -1,16 +1,14 @@
 // Finds the faces in a photo: BlazeFace over the whole picture and over tiles of it, then one look with the landmark network at each candidate, which throws out false alarms and gives the exact box and the turn of the head.
 import { around, iou, photoError } from './glr.js';
+import { openWorker } from './worker.js';
 /** Faces below this size (photo pixels, side of an equal square) cannot be modelled; turned further than this (degrees) they show too little; blind = share of the face that is covered or outside the picture. A face has a median sigma of 1 to 9 (in 448ths of the square), anything else more than 60. */
 export const LIMITS = { size: 80, yaw: 66, pitch: 48, sigma: 15, blind: .3 };
 
 // ---- the page's side: one worker for finding and fitting, or the same code on the page ----
 let W = null, seq = 0, idle = 0, tail = Promise.resolve(); const jobs = new Map(), ids = new WeakMap(); let lastSent = null;
 const start = () => W ||= (async () => {
-  if (typeof Worker === 'undefined') return null; const src = new URL('./fit.worker.js', import.meta.url).href;
-  for (const make of [() => new Worker(src, { type: 'module' }), () => new Worker(URL.createObjectURL(new Blob([`const q = []; onmessage = e => q.push(e); import(${JSON.stringify(src)}).then(() => q.forEach(e => self.onmessage(e)), e => setTimeout(() => { throw e; }));`], { type: 'text/javascript' })))]) {
-    let w; try { w = make(); await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('no answer')), 20000); w.onmessage = () => { clearTimeout(t); ok(); }; w.onerror = e => { clearTimeout(t); no(new Error(e.message || 'worker')); }; w.postMessage({ ping: 1 }); });
-      w.onmessage = ({ data: d }) => { const j = jobs.get(d.id); if (!j) return; if ('at' in d) return j.tell(d.at); jobs.delete(d.id); d.code ? j.no(photoError(d.code, d.text && new Error(d.text))) : j.ok(d.out); }; w.onerror = e => { e.preventDefault?.(); stop(new Error(e.message || 'worker')); }; return w; } catch (e) { w?.terminate(); console.info('photo worker:', e.message); }
-  } return null;
+  const w = await openWorker(new URL('./fit.worker.js', import.meta.url).href, { ping: 1 }, { name: 'photo', wait: 20000 }); if (!w) return null;
+  w.onmessage = ({ data: d }) => { const j = jobs.get(d.id); if (!j) return; if ('at' in d) return j.tell(d.at); jobs.delete(d.id); d.code ? j.no(photoError(d.code, d.text && new Error(d.text))) : j.ok(d.out); }; w.onerror = e => { e.preventDefault?.(); stop(new Error(e.message || 'worker')); }; return w;
 })();
 const stop = e => { const old = W; W = null; lastSent = null; old?.then(w => w?.terminate()); for (const j of jobs.values()) j.no(photoError('failed', e)); jobs.clear(); };
 /** op: 'find' | 'fit' | 'warm'. Rejects with .code from docs/PHOTO.md. */

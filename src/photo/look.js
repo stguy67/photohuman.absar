@@ -2,8 +2,9 @@
 // guessLook() is a pure function of its inputs. It works in a small upright picture of the head ("patch") in which every pixel knows its place on the template head,
 // so "brow", "moustache" or "forehead" mean the same thing for every face and every angle. hairmatch.js then grows candidate styles and compares outlines.
 // readLook() does both in look.worker.js, or in slices on the page when workers are blocked.
+import { LINEAR as LIN, similarity } from '../core/math.js';
 import { raster } from './texture.js';
-import { shrink } from './segment.js';
+import { shrink, box } from './segment.js';
 import { jobOf, match, settle } from './hairmatch.js';
 import { uniformsOf, DEFAULTS, beardGreys } from '../hair/hair.js';
 import { SCALP } from '../hair/styles.js';
@@ -11,22 +12,15 @@ import { hairline } from '../hair/groom.js';
 import { readGlasses } from '../readglasses.js';
 import { lobesIn, readEarrings } from '../readearrings.js';
 import { rimOf, lumpOf, flowOf, roundOf, peakOf, tiedOf, bareOf } from './worn.js';
-import { startWorker } from './worker.js';
+import { runJob } from './worker.js';
 const { abs, min, max, exp, log, sqrt, floor, round, hypot, atan2, PI, sin, cos } = Math, sat = x => x < 0 ? 0 : x > 1 ? 1 : x, clamp = (x, a, b) => x < a ? a : x > b ? b : x, ss = (a, b, x) => { x = sat((x - a) / (b - a)); return x * x * (3 - 2 * x); };
-const LIN = Float32Array.from({ length: 256 }, (_, i) => i <= 10 ? i / 255 / 12.92 : ((i / 255 + .055) / 1.055) ** 2.4), enc = v => v <= .0031308 ? v * 12.92 : 1.055 * max(v, 0) ** (1 / 2.4) - .055, lum = (r, g, b) => .2126 * r + .7152 * g + .0722 * b;
+const enc = v => v <= .0031308 ? v * 12.92 : 1.055 * max(v, 0) ** (1 / 2.4) - .055, lum = (r, g, b) => .2126 * r + .7152 * g + .0722 * b;
 const hex = c => '#' + c.map(v => round(sat(enc(v)) * 255).toString(16).padStart(2, '0')).join(''), q_ = (v, q) => { if (!v.length) return NaN; const s = Float32Array.from(v).sort(); return s[clamp(round(q * (s.length - 1)), 0, s.length - 1)]; }, med = v => q_(v, .5), r2 = x => round(x * 100) / 100;
 
 /** What the look needs to know about the mesh. */
 export function rigOf(engine) {
   const H = engine.human, a = H.a, m = engine.hair?.mesh, geo = k => Uint32Array.from(a['idx_' + k], i => a.rGeo[i]), skin = m ? null : geo('skinHead'), lm = m?.lm || Array.from({ length: 68 }, (_, i) => [0, 1, 2].map(k => { let s = 0; for (let j = 0; j < 3; j++) s += a.base[a.lmIdx[i * 3 + j] * 3 + k] * a.lmWgt[i * 3 + j]; return s; }));
   return { tpl: a.base, tris: m?.tris || skin, nHeadTris: m?.nHeadTris ?? skin.length / 3, region: a.region, lm, headWgt: m?.headWgt, eyes: H.meta.eyes, lmIdx: a.lmIdx, lmWgt: a.lmWgt, nHead: H.nHead, h2g: a.headToGeo, eyeTris: ['eyeInL', 'eyeInR'].map(geo) };
-}
-/** Best similarity transform (scale, rotation, shift) from points A to B, both xyz lists, over the vertices in idx (Horn 1987). */
-export function similarity(A, B, idx) {
-  const n = idx.length, a = [0, 0, 0], b = [0, 0, 0], S = new Float64Array(9); for (const i of idx) for (let k = 0; k < 3; k++) { a[k] += A[i * 3 + k] / n; b[k] += B[i * 3 + k] / n; } let va = 0, vb = 0; for (const i of idx) for (let k = 0; k < 3; k++) { const p = A[i * 3 + k] - a[k]; va += p * p; vb += (B[i * 3 + k] - b[k]) ** 2; for (let l = 0; l < 3; l++) S[k * 3 + l] += p * (B[i * 3 + l] - b[l]); }
-  const [xx, xy, xz, yx, yy, yz, zx, zy, zz] = S, N = [[xx + yy + zz, yz - zy, zx - xz, xy - yx], [yz - zy, xx - yy - zz, xy + yx, zx + xz], [zx - xz, xy + yx, yy - xx - zz, yz + zy], [xy - yx, zx + xz, yz + zy, zz - xx - yy]], sh = sqrt(va * vb) + 1e-12; let q = [.5, .5, .5, .5]; for (let t = 0; t < 600; t++) { const r = N.map((v, i) => v[0] * q[0] + v[1] * q[1] + v[2] * q[2] + v[3] * q[3] + sh * q[i]), l = hypot(...r); q = r.map(v => v / l); }
-  const [w, x, y, z] = q, R = [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)], s = sqrt(vb / va), t = [0, 1, 2].map(k => b[k] - s * (R[k * 3] * a[0] + R[k * 3 + 1] * a[1] + R[k * 3 + 2] * a[2]));
-  let e = 0; const to = (p, o = [0, 0, 0]) => { for (let k = 0; k < 3; k++) o[k] = s * (R[k * 3] * p[0] + R[k * 3 + 1] * p[1] + R[k * 3 + 2] * p[2]) + t[k]; return o; }; for (const i of idx) { const c = to([A[i * 3], A[i * 3 + 1], A[i * 3 + 2]]); e += (c[0] - B[i * 3]) ** 2 + (c[1] - B[i * 3 + 1]) ** 2 + (c[2] - B[i * 3 + 2]) ** 2; } return { s, R, t, to, err: sqrt(e / n) };
 }
 /** Head pose of a fit: the rest shape (engine frame) laid over the head in the photo. Sorts out the vertex order on the way. */
 export function poseOf(fit, rig) {
@@ -85,7 +79,6 @@ function lashesOf(p) {
 }
 /** Local contrast of fine detail (ln brightness, about 1 to 4 mm). */
 function detailOf(p) { const { w, h, n, L } = p, a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = log(L[i] + .004); const r = max(1, round(p.res * .0016)), t = new Float32Array(n), m = box(a.slice(), w, h, r, t), d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = (a[i] - m[i]) ** 2; box(d, w, h, max(2, round(p.res * .003)), t); for (let i = 0; i < n; i++) d[i] = sqrt(d[i]); return d; }
-export function box(a, w, h, r, t) { for (let y = 0; y < h; y++) { let s = 0, n = 0; const o = y * w; for (let x = 0; x < min(r, w); x++) { s += a[o + x]; n++; } for (let x = 0; x < w; x++) { if (x + r < w) { s += a[o + x + r]; n++; } if (x - r - 1 >= 0) { s -= a[o + x - r - 1]; n--; } t[o + x] = s / n; } } for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let y = 0; y < min(r, h); y++) { s += t[y * w + x]; n++; } for (let y = 0; y < h; y++) { if (y + r < h) { s += t[(y + r) * w + x]; n++; } if (y - r - 1 >= 0) { s -= t[(y - r - 1) * w + x]; n--; } a[y * w + x] = s / n; } } return a; }
 
 /** Beard zones on the template (mm): each pixel belongs to at most one. */
 const ZONES = ['stache', 'soul', 'chin', 'jaw', 'side', 'cheek', 'neck'];
@@ -252,13 +245,6 @@ export function* matchHair(look, fit, masks, rig, { budget, debug } = {}) {
 /** guessLook, then matchHair, off the page's main thread if possible. */
 export async function readLook(photo, fit, masks, skin, rig, { signal, onProgress, budget = 24000 } = {}) {
   const gone = () => { if (signal?.aborted) throw Object.assign(new Error('cancelled'), { name: 'AbortError', code: 'cancelled' }); }; gone(); const f = { K: fit.K, size: fit.size, posed: fit.posed, base: fit.base, eyes: fit.eyes }, sk = { tone: skin?.tone, gauge: skin?.gauge, brows: skin?.brows };
-  try { return await inWorker({ photo: { width: photo.width, height: photo.height, data: photo.data }, fit: f, masks, skin: sk, rig, budget }, signal, onProgress); }
+  try { return (await runJob(new URL('./look.worker.js', import.meta.url).href, { photo: { width: photo.width, height: photo.height, data: photo.data }, fit: f, masks, skin: sk, rig, budget }, { signal, onProgress })).look; }
   catch (e) { gone(); console.info('look: on the page, ' + (e?.message || e)); let it; try { it = matchHair(guessLook(photo, f, masks, sk, rig), f, masks, rig, { budget }); } catch (x) { console.warn('look: ' + (x.stack || x)); return { hair: { style: 'short' }, beard: { style: 'none' }, notes: ['Hair and beard could not be read from this photo. Choose them under Hair.'] }; } let s; for (let last = performance.now(); !(s = it.next()).done;) { if (s.value) onProgress?.(s.value); if (performance.now() - last > 12) { await new Promise(r => setTimeout(r)); gone(); last = performance.now(); } } return s.value; }
-}
-function inWorker(job, signal, onProgress) {
-  return new Promise((ok, no) => {
-    let w, t; const end = (f, v) => { clearTimeout(t); signal?.removeEventListener('abort', stop); w?.terminate(); f(v); }, stop = () => end(no, new Error('cancelled')); signal?.addEventListener('abort', stop);
-    try { w = startWorker(new URL('./look.worker.js', import.meta.url).href); } catch (e) { return end(no, e); } t = setTimeout(() => end(no, new Error('no answer')), 8000);
-    w.onerror = e => { e.preventDefault?.(); end(no, new Error(e.message || 'blocked')); }; w.onmessage = ({ data: d }) => { if (d.hello) { clearTimeout(t); try { w.postMessage(job); } catch (e) { end(no, e); } } else if (d.error) end(no, new Error(d.error)); else if (d.fraction) onProgress?.(d.fraction); else end(ok, d.look); };
-  });
 }

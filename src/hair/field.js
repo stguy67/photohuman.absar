@@ -19,6 +19,16 @@ export function noise(x, y, z) {
   const p = a + (b - a) * u, q = c + (d - c) * u, r = e + (f - e) * u, s = g + (h - g) * u; const m = p + (q - p) * v, n = r + (s - r) * v; return m + (n - m) * w;
 }
 
+// ang: the turn from the front and the angle from the top, in degrees, as Groomer._line() leaves them
+/** Thinning hair: the share that is still there at a place, least on top of the head. With the place itself the edge of the bare patch is uneven and reaches further down behind. */
+export const kept = (thin, ang, x, y, z) => 1 - thin * .93 * sm(62, 26, x === undefined ? ang[1] : ang[1] + (ang[0] > 90 ? 6 : 0) + 7 * noise(x * 50, y * 50, z * 50));
+/** The nape, 0..1: there the hairline fades instead of being crisp. */
+export const napeOf = ang => sm(120, 145, ang[0]) * sm(118, 130, ang[1]);
+/** What is known of every root, and how many numbers each: triangle, place in it, place on the template and on the person, normal, density. */
+export const ROOT = [['tri', 1], ['bar', 2], ['tp', 3], ['p', 3], ['nr', 3], ['dens', 1]];
+export const newRoots = n => { const Q = { n }; for (const [k, m] of ROOT) Q[k] = new (k === 'tri' ? Uint32Array : Float32Array)(n * m); return Q; };
+export const copyRoot = (Q, i, F, s) => { for (const [k, m] of ROOT) for (let e = 0; e < m; e++) Q[k][i * m + e] = F[k][s * m + e]; };
+
 /** Signed distance to the skin on a grid (negative inside). Sampling returns the distance and leaves the outward direction in gx, gy, gz. */
 export class Sdf {
   constructor(lo, hi, h) { this.lo = lo; this.h = h; this.n = [0, 1, 2].map(k => Math.ceil((hi[k] - lo[k]) / h) + 1); this.d = null; this.gx = this.gy = this.gz = 0; }

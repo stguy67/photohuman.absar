@@ -5,7 +5,7 @@
 import { rng } from '../core/math.js';
 import { SCALP, BEARD, dressed } from './styles.js';
 import { tied, plait } from './tied.js';
-import { sat, sm, mix, hash, curve, noise, Sdf, Volume, toHalf } from './field.js';
+import { sat, sm, mix, hash, curve, noise, kept, napeOf, newRoots, Sdf, Volume, toHalf } from './field.js';
 import { prepare } from './sim.js';
 const { sin, cos, sqrt, min, max, abs, floor, exp, pow, PI, hypot } = Math, DEG = PI / 180, TAU = 2 * PI;
 const US = 1024;                              // side of the under-hair picture
@@ -105,7 +105,7 @@ export class Groomer {
       const x = T[a] * b0 + T[b] * b1 + T[c] * b2, y = T[a + 1] * b0 + T[b + 1] * b1 + T[c + 1] * b2, z = T[a + 2] * b0 + T[b + 2] * b1 + T[c + 2] * b2, d = dens(x, y, z); if (d <= 0 || R() > d) continue; tri.push(zone[j]); bar.push(b0, b1); tp.push(x, y, z); dn.push(d);
     }
     const c = tri.length, o = new Uint32Array(c); for (let i = 0; i < c; i++) o[i] = i; for (let i = c - 1; i > 0; i--) { const k = floor(R() * (i + 1)), t = o[i]; o[i] = o[k]; o[k] = t; } const m = min(c, cap); // random order: any prefix covers the whole area
-    const Q = { n: m, tri: new Uint32Array(m), bar: new Float32Array(m * 2), tp: new Float32Array(m * 3), p: new Float32Array(m * 3), nr: new Float32Array(m * 3), dens: new Float32Array(m) };
+    const Q = newRoots(m);
     for (let i = 0; i < m; i++) { const k = o[i], t = Q.tri[i] = tri[k]; const b0 = Q.bar[2 * i] = bar[2 * k], b1 = Q.bar[2 * i + 1] = bar[2 * k + 1], b2 = 1 - b0 - b1; Q.dens[i] = dn[k]; for (let e = 0; e < 3; e++) { Q.tp[3 * i + e] = tp[3 * k + e]; Q.p[3 * i + e] = p[tris[3 * t] * 3 + e] * b0 + p[tris[3 * t + 1] * 3 + e] * b1 + p[tris[3 * t + 2] * 3 + e] * b2; Q.nr[3 * i + e] = this.nrm[tris[3 * t] * 3 + e] * b0 + this.nrm[tris[3 * t + 1] * 3 + e] * b1 + this.nrm[tris[3 * t + 2] * 3 + e] * b2; } }
     return Q;
   }
@@ -168,7 +168,7 @@ export class Groomer {
     const thin = sat(S.thinning), crisp = st.edge || .009, lift0 = st.lift;
     const parted = st.flow === 'part', partX = max(-.05, min(.05, (S.part + (st.part || 0)) * .045)), partAt = z => partX * sm(-.075, -.02, z), extra_ = parted ? 1.5 : st.flow === 'radial' ? 0 : .7;
     const gap = (x, z) => max(parted ? exp(-(((x - partAt(z)) / (st.soft ? .024 : .0065)) ** 2)) * sm(-.055, -.025, z) : 0, exp(-(((x - .006) / .015) ** 2) - ((z + .034) / .017) ** 2)); // where hair falls to several sides the scalp would show: more roots there
-    const Q = only || this.roots(zone, st.per * S.density * (S.budget || 1) * (1 + extra_), (x, y, z) => { const e = inside(x, y, z); if (e < -.004) return 0; const f = pow(sm(-.004, crisp + (long ? 0 : .016 * sm(120, 145, ang[0]) * sm(118, 130, ang[1])), e), 1.35) * mix(.72, 1, sm(.002, .02, e)) * (1 + extra_ * (y > 1.66 ? gap(x, z) : 0)) / (1 + extra_); return f * (1 - thin * .93 * sm(62, 26, ang[1] + (ang[0] > 90 ? 6 : 0) + 7 * noise(x * 50, y * 50, z * 50))); }, R, 110000);
+    const Q = only || this.roots(zone, st.per * S.density * (S.budget || 1) * (1 + extra_), (x, y, z) => { const e = inside(x, y, z); if (e < -.004) return 0; const f = pow(sm(-.004, crisp + (long ? 0 : .016 * napeOf(ang)), e), 1.35) * mix(.72, 1, sm(.002, .02, e)) * (1 + extra_ * (y > 1.66 ? gap(x, z) : 0)) / (1 + extra_); return f * kept(thin, ang, x, y, z); }, R, 110000);
     yield; const n = Q.n; if (!n) return null; const area = n / (st.per * S.density * (S.budget || 1)) * 1e-4, N1 = only ? n : min(n, max(4, Math.round(area / (st.lock[0] ** 2)))), N2 = only ? n : min(n, max(N1, Math.round(area / (st.tuft[0] ** 2))));
     // sliders -> shape
     const cu = S.curl * 2, f = st.adv < .8 ? cu : max(cu, 0), adv = only ? 1 : st.adv > .97 ? 1 - (1 - st.adv) * min(1, cu) - max(0, cu - 1) * .22 : max(.24, 1 - (1 - st.adv) * (f < 1 ? f : 1 + (f - 1) * .6)), rad = max(1e-5, st.r * (.6 + .4 * f) * (st.adv > .97 ? 1 + max(0, cu - 1) * .8 : 1)), om = sqrt(max(0, 1 - adv * adv)) / rad, wavy = st.wave || st.adv > .8;
