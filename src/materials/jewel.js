@@ -1,6 +1,7 @@
 // What earrings are made of: polished metal, a cut stone in which light is followed from facet to facet, and pearl. One ordinary opaque surface, so shadows, depth and motion come with it.
 import { MeshMaterial } from '../core/renderer.js';
 import { CUT } from '../jewels.js';
+import { LAMPS, TWO_SIDED, whenCompiled } from './small.js';
 const f = x => x.toFixed(6), { sin, cos, tan, atan, PI } = Math;
 /** The planes of the cut as GLSL constants, from the same numbers as the mesh. */
 const star = (() => { const h = tan(CUT.crown) * (1 - CUT.table), r = CUT.table * cos(PI / 8), z = tan(CUT.crown) * (1 - CUT.star * cos(PI / 8)), a = atan((h - z) / (CUT.star - r)); return [sin(a), cos(a), r * sin(a) + h * cos(a)]; })(), LOW = CUT.main + .025;
@@ -12,7 +13,7 @@ vec3 out_(){return vK<3?uSide:-uSide;}
 /* what a ray sees that leaves the earring: the room, or cheek and neck when it goes towards the head */
 vec3 around(vec3 R,float rough,float sh[4]){float into=smoothstep(.05,-.5,dot(R,out_())),gr=smoothstep(-.35,-.8,R.y)*.6;vec3 s=envSpecular(R,rough)*specShadow(R,rough,sh);return mix(s,uSkin*envSpecular(normalize(out_()+vec3(0,.3,0)),1.)*.62,max(into,gr));}
 vec3 glint(vec3 N,vec3 V,vec3 F0,float rough,float ao,float sh[4]){float NoV=saturate(dot(N,V))+1e-3;vec2 e=envBRDF(rough,NoV);vec3 s=around(reflect(-V,N),rough,sh)*(F0*e.x+e.y)*specOcc(NoV,ao,rough);
- for(int i=0;i<lightCount();i++){if(uLCol[i].w<.5)continue;vec3 L=uLDir[i].xyz,H=normalize(L+V);float nl=saturate(dot(N,L)),a=max(rough*rough,uLDir[i].w*.25);if(nl>0.)s+=uLCol[i].rgb*nl*sh[i]*min(D_GGX(saturate(dot(N,H)),a)*V_Smith(NoV,nl,a),60.)*F_Schlick(F0,saturate(dot(H,V)));}return s;}
+ ${LAMPS}return s;}
 /* one ray of light on its way through the stone: the nearest plane it meets from within */
 void meet(vec3 n,float d,vec3 o,vec3 v,inout float t,inout vec3 m){float c=dot(n,v);if(c>1e-4){float q=(d-dot(n,o))/c;if(q<t){t=max(q,0.);m=n;}}}
 vec3 lamp(vec3 R,float sh[4]){vec3 s=vec3(0);for(int i=0;i<lightCount();i++){if(uLCol[i].w<.5)continue;float r=max(uLDir[i].w,.07),c=cos(r);s+=uLCol[i].rgb*sh[i]*smoothstep(c-.6*(1.-c),c+.6*(1.-c),dot(R,uLDir[i].xyz))/(PI*r*r);}return s;}
@@ -27,7 +28,7 @@ vec3 stone(vec3 N,vec3 V,float ao,float sh[4]){mat3 M=mat3(uM[vK]);vec3 n=normal
   d=reflect(d,m);if(thr.g<.03)break;}
  sum+=thr*deep*3.;return min(sum*mix(.85,1.5,smoothstep(.1,.9,dot(sum,vec3(.2126,.7152,.0722)))),vec3(16.))*mix(ao,1.,.5);} /* the blurred room has fewer small lamps than a real one: bright facets make up for it */
 void surface(inout Out o){vec3 N=normalize(vN),V=normalize(uCam.xyz-vP);int m=int(vT.w+.5);float ao=screenAO(gl_FragCoord.xy)*hairAmbient(vP,N),nz=ign(gl_FragCoord.xy,uTime.z),sh[4];for(int i=0;i<4;i++)sh[i]=1.;vec3 d=envDiffuse(N)*ao,b=envDiffuse(-N)*ao;
- for(int i=0;i<lightCount();i++){vec3 L=uLDir[i].xyz;float nl=dot(N,L);sh[i]=shadow(i,vP,nl>0.?N:-N,nz,.002)*hairShadow(vP,L,nz,.002);vec3 c=uLCol[i].rgb*sh[i]/PI;d+=c*saturate(nl);b+=c*saturate(-nl);}
+ ${TWO_SIDED('.002')}
  vec3 dx=dFdx(N),dy=dFdy(N);float wide=min(.5*(dot(dx,dx)+dot(dy,dy)),.07); /* thin wires: a highlight never narrower than a pixel */
  if(m==1)o.specular=stone(N,V,ao,sh);
  else if(m==2){float c=saturate(dot(N,V)),r2=sqrt(sqrt(.0002+wide)),r1=sqrt(sqrt(.006+wide));vec3 orient=mix(vec3(1),.62+.5*cos(6.2832*(vec3(.02,.30,.62)+.62*c)),.26);
@@ -39,6 +40,6 @@ void surface(inout Out o){vec3 N=normalize(vN),V=normalize(uCam.xyz-vP);int m=in
 /** g: the module; g.mesh = {vao, count}, g.uniforms() the matrices of both ears, metal and skin. */
 export function createJewel(engine, g) {
   const gl = engine.gl, mat = new MeshMaterial(engine, { name: 'earrings', vertex: VERT, fragment: FRAG, clip: true, uniforms: () => g.uniforms(), draw: () => { gl.bindVertexArray(g.mesh.vao); gl.drawElementsInstanced(gl.TRIANGLES, g.mesh.count, gl.UNSIGNED_SHORT, 0, 2); gl.bindVertexArray(null); }, visible: () => g.shown > 0 });
-  engine.addMaterial(mat); const X = gl.getExtension('KHR_parallel_shader_compile'), all = Object.values(mat.prog);
-  return { mat, /** Whether it can be used without waiting. */ compiled: () => !X || all.every(p => p.ready || gl.getProgramParameter(p.p, X.COMPLETION_STATUS_KHR)) };
+  engine.addMaterial(mat);
+  return { mat, /** Whether it can be used without waiting. */ compiled: whenCompiled(gl, Object.values(mat.prog)) };
 }

@@ -1,5 +1,6 @@
 // Earrings: one pair in the lobes, placed anew when the head changes. Hoops and drops hang by gravity, swing after the head like damped pendulums and lie against neck, jaw or collar instead of cutting into them. Costs nothing while nobody wears any.
 import { createJewel } from './materials/jewel.js';
+import { upload } from './materials/small.js';
 import { STYLES, METALS, SIZE, buildEarring, drawing, lobeParts, measureLobes, pivotOf } from './jewels.js';
 const { hypot, min, max, abs, sqrt, exp, sin, cos, PI } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm = a => { const l = hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const point = (m, p) => [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]], turn = (m, p) => [m[0] * p[0] + m[4] * p[1] + m[8] * p[2], m[1] * p[0] + m[5] * p[1] + m[9] * p[2], m[2] * p[0] + m[6] * p[1] + m[10] * p[2]];
@@ -27,7 +28,7 @@ export class Earrings {
   }
   /** Mesh for the style and size, lobes for the head. */
   _place() {
-    const E = this.engine, H = E.human, style = this.worn, size = this.size, S = STYLES[style]; if (H.dirtyShape) H.shape(); const key = [style, size, H.shapeVersion, H.extras.reduce((q, g) => q + (g.on !== false ? g.off : 0), 0) /* what is worn round the neck */].join(); if (key === this.key) return; const make = [style, size].join(); if (make !== this.make) { this.make = make; this.mesh = this._upload(this.mesh, buildEarring(style, size)); }
+    const E = this.engine, H = E.human, style = this.worn, size = this.size, S = STYLES[style]; if (H.dirtyShape) H.shape(); const key = [style, size, H.shapeVersion, H.extras.reduce((q, g) => q + (g.on !== false ? g.off : 0), 0) /* what is worn round the neck */].join(); if (key === this.key) return; const make = [style, size].join(); if (make !== this.make) { this.make = make; this.mesh = upload(E.gl, this.mesh, buildEarring(style, size)); }
     const parts = this.parts ||= lobeParts(H.template, Uint32Array.from(H.a.idx_skinHead, r => H.a.rGeo[r]), H.a.region, H.a.mirror); if (this.shape !== H.shapeVersion) { this.shape = H.shapeVersion; this.lobes = measureLobes(H.rest, parts); }
     this.reach = S.ring ? 2 * S.ring * size / 1e3 : (S.len || 0) * size / 1e3; this.long = S.ring ? 1.75 * S.ring * size / 1e3 : this.reach * .8; /* a ring swings like a string of this length */ this.wire = S.ring ? S.wire[1] * size / 1e3 : .0032 * size;
     this.lobes.forEach((o, s) => { const { at, n, thick } = o, y = norm([-n[0] * n[1], 1 - n[1] * n[1], -n[2] * n[1]]), x = cross(y, n), m = [...x, 0, ...y, 0, ...n, 0, ...at, 1], W = this.side[s]; W.fix = m; W.back = m.slice(); for (let k = 0; k < 3; k++) W.back[12 + k] -= n[k] * thick; W.pivot = S.hangs ? pivotOf(style, size, o) : at; W.out = norm([n[0], 0, n[2]]); W.near = S.hangs ? this._near(W.pivot, s) : null; W.at = null; });
@@ -69,10 +70,6 @@ export class Earrings {
   }
   /** Lets everything come to rest where the head is now. */
   _settle() { for (const W of this.side) W.at = null; this._swing(0); for (let i = 0; i < 40 && STYLES[this.worn].hangs; i++) this._swing(1 / 60); this.MP.set(this.M); }
-  _upload(o, m) {
-    const gl = this.engine.gl; if (!o) { o = { vao: gl.createVertexArray(), vb: gl.createBuffer(), eb: gl.createBuffer() }; gl.bindVertexArray(o.vao); gl.bindBuffer(gl.ARRAY_BUFFER, o.vb); for (const [l, n, a] of [[0, 3, 0], [1, 3, 12], [2, 4, 24]]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 40, a); } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.eb); }
-    gl.bindVertexArray(o.vao); gl.bindBuffer(gl.ARRAY_BUFFER, o.vb); gl.bufferData(gl.ARRAY_BUFFER, m.data, gl.DYNAMIC_DRAW); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.index, gl.DYNAMIC_DRAW); gl.bindVertexArray(null); o.count = m.index.length; return o;
-  }
 }
 const mulM = (A, B) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = A[r] * B[c * 4] + A[4 + r] * B[c * 4 + 1] + A[8 + r] * B[c * 4 + 2] + A[12 + r] * B[c * 4 + 3]; return o; };
 /** Which way a hoop faces: outwards from the head, at right angles to the way it hangs, turned by yaw. */

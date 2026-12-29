@@ -109,8 +109,8 @@ Each module exports `async create(engine)` returning an object kept as `engine.<
 | hair | `src/hair/*` |
 | clothes | `src/materials/cloth.js`, `src/clothes.js`, `src/cloth/*`, `tools/bake_garments.py`, `assets/garments/*` |
 | cloth solver | `src/cloth/nedo.js`, `assets/cloth/nedo.bin`, `tools/{convert_nedo,cloth_ref,test_cloth}.py`, `tools/run_cloth.mjs` |
-| glasses | `src/glasses.js`, `src/frames.js`, `src/readglasses.js`, `src/materials/glass.js` |
-| earrings | `src/earrings.js`, `src/jewels.js`, `src/readearrings.js`, `src/materials/jewel.js` |
+| glasses | `src/glasses.js`, `src/frames.js`, `src/readglasses.js`, `src/materials/glass.js`, `src/materials/small.js` (shared with earrings) |
+| earrings | `src/earrings.js`, `src/jewels.js`, `src/readearrings.js`, `src/materials/jewel.js`, `src/materials/small.js` |
 | acting | `src/acting/*`, `vendor/*`, `assets/voice/*` |
 | 3D file | `src/export/*`, `src/ui/model.js` |
 | ui | `index.html`, `css/*`, `src/ui/*` |
