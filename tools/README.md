@@ -29,7 +29,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 
 | Tool | Makes |
 |---|---|
-| `bake_geometry.py` (with `bodykit.py`, `bodyshape.py`, `rimfade.py`, `gnmio.py`) | `assets/human.*`: mesh, skeleton, expressions, face and body sliders |
+| `bake_geometry.py` (with `bodykit.py`, `bodyshape.py`, `rimfade.py`, `gnmio.py`) | `assets/human.*`: mesh, skeleton, expressions, face and body sliders. It also writes `models/gnm/bake_aux.npz`, which `bake_skin.py body` and `people/shape.py` need |
 | `bodymix.py` | adds to `assets/human.*` the shapes that belong to several sliders together: a man's chest, also a heavy and a strong one. Its tables are centimetres at given places; it needs only numpy and scipy, changes nothing else in the files and may be run again at any time. `bake_geometry.py` runs it by itself |
 | `bake_skin.py`, `bake_eyes.py`, `bake_teeth.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |
 | `bake_fine.py` | `assets/tex/skin_fine.webp`, `skin_lips.webp`, `skin_lines.png`: pores, fine lines, uneven colour, the grooves of the lips, and which of it lies where on the head. `--look folder` also writes the tiles as one would see them |
