@@ -24,17 +24,17 @@ export async function classify(tiles, { lib, model, signal, more }) {
 }
 const bil = (a, w, h, x, y) => { x = min(w - 1, max(0, x)); y = min(h - 1, max(0, y)); const i = min(w - 2, floor(x)), j = min(h - 2, floor(y)), u = x - i, v = y - j, k = j * w + i; return (a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + w] * (1 - u) + a[k + w + 1] * u) * v; };
 /** Mean over (2r+1)^2 with borders shortened, in place through running sums. */
-function mean(a, w, h, r, t) {
+export function box(a, w, h, r, t) {
   for (let y = 0; y < h; y++) { let s = 0, n = 0; const o = y * w; for (let x = 0; x < min(r, w); x++) { s += a[o + x]; n++; } for (let x = 0; x < w; x++) { if (x + r < w) { s += a[o + x + r]; n++; } if (x - r - 1 >= 0) { s -= a[o + x - r - 1]; n--; } t[o + x] = s / n; } }
   for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let y = 0; y < min(r, h); y++) { s += t[y * w + x]; n++; } for (let y = 0; y < h; y++) { if (y + r < h) { s += t[(y + r) * w + x]; n++; } if (y - r - 1 >= 0) { s -= t[(y - r - 1) * w + x]; n--; } a[y * w + x] = s / n; } } return a;
 }
 /** Colour guided filter (He et al. 2013, fast form): masks on a small grid -> per-pixel linear models of the photo's colour. I: three planes 0..1, P: masks, all w x h. */
 export function guide(I, P, w, h, r, eps) {
-  const n = w * h, t = new Float32Array(n), avg = f => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = f(i); return mean(a, w, h, r, t); }, m = I.map(c => avg(i => c[i])), C = []; for (let a = 0; a < 3; a++) for (let b = a; b < 3; b++) { const v = avg(i => I[a][i] * I[b][i]); for (let i = 0; i < n; i++) v[i] -= m[a][i] * m[b][i]; C.push(v); }
+  const n = w * h, t = new Float32Array(n), avg = f => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = f(i); return box(a, w, h, r, t); }, m = I.map(c => avg(i => c[i])), C = []; for (let a = 0; a < 3; a++) for (let b = a; b < 3; b++) { const v = avg(i => I[a][i] * I[b][i]); for (let i = 0; i < n; i++) v[i] -= m[a][i] * m[b][i]; C.push(v); }
   return P.map(p => {
     const mp = avg(i => p[i]), q = I.map((c, a) => { const v = avg(i => c[i] * p[i]); for (let i = 0; i < n; i++) v[i] -= m[a][i] * mp[i]; return v; }), A = [0, 1, 2, 3].map(() => new Float32Array(n));
     for (let i = 0; i < n; i++) { const a = C[0][i] + eps, b = C[1][i], c = C[2][i], d = C[3][i] + eps, e = C[4][i], f = C[5][i] + eps, x = q[0][i], y = q[1][i], z = q[2][i]; const A0 = d * f - e * e, A1 = c * e - b * f, A2 = b * e - c * d, k = 1 / (a * A0 + b * A1 + c * A2), u = (A0 * x + A1 * y + A2 * z) * k, v = (A1 * x + (a * f - c * c) * y + (b * c - a * e) * z) * k, s = (A2 * x + (b * c - a * e) * y + (a * d - b * b) * z) * k; A[0][i] = u; A[1][i] = v; A[2][i] = s; A[3][i] = mp[i] - u * m[0][i] - v * m[1][i] - s * m[2][i]; }
-    return A.map(a => mean(a, w, h, r, t));
+    return A.map(a => box(a, w, h, r, t));
   });
 }
 /** Crop (RGBA) + coarse masks -> five full-resolution masks. */
@@ -65,7 +65,7 @@ function own(A, B, W, H, [tx, ty, tw, th], [fx, fy, fw, fh]) {
   for (const [M, ox, oy, sx, sy] of [[A, 0, 0, W / N, H / N], [B, tx, ty, tw / N, th / N]]) {
     const keep = new Uint8Array(N * N), st = [], hot = i => M[1][i] + M[3][i] + M[5][i] > .5, cx = (fx + fw / 2 - ox) / sx, cy = (fy + fh / 2 - oy) / sy; for (let y = max(0, floor(cy - fh / sy * .3)); y < min(N, cy + fh / sy * .3); y++) for (let x = max(0, floor(cx - fw / sx * .25)); x < min(N, cx + fw / sx * .25); x++) { const i = y * N + x; if (hot(i) && !keep[i]) { keep[i] = 1; st.push(i); } } if (!st.length) continue;
     const far = fw / sx * 1.9; while (st.length) { const i = st.pop(), x = i % N, y = i / N | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = x + a, v = y + b, j = v * N + u; if (u < 0 || v < 0 || u >= N || v >= N || keep[j] || !hot(j) || Math.abs(u - cx) > far) continue; keep[j] = 1; st.push(j); } }
-    const t = new Float32Array(N * N), k = mean(Float32Array.from(keep), N, N, 2, t); for (let i = 0; i < N * N; i++) { const f = sat(k[i] * 6); for (const c of [1, 3, 5]) M[c][i] *= f; } // loose strands a few pixels away still count
+    const t = new Float32Array(N * N), k = box(Float32Array.from(keep), N, N, 2, t); for (let i = 0; i < N * N; i++) { const f = sat(k[i] * 6); for (const c of [1, 3, 5]) M[c][i] *= f; } // loose strands a few pixels away still count
   }
 }
 /** segment(photo, face, {base, views}) -> Masks, see docs/PHOTO.md. `box` = [x, y, w, h] of the crop in the photo; masks have one value per photo pixel. `views`: places to look at more closely, each a list of squares [x, y, side], widest first, with the place in the middle and 40 % from the top; `near` has the things worn there, 256 x 256 per square, only the first one where nothing is. */

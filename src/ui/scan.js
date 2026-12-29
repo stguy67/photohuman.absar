@@ -1,5 +1,6 @@
 // The photo while a person is made from it: moves in on the face, shows the measured points, then the generic head settling onto it.
 import { clamp, lerp, ease, calm } from './dom.js';
+import { similarity } from '../core/math.js';
 const VIEW = { points: .7, wire: .6, settle: 1.9, end: 2.7 }; // seconds after the points or the fit arrive
 
 export class Scan {
@@ -16,8 +17,8 @@ export class Scan {
     if (this.mesh || !fit?.posed) return; const H = this.H, a = H.a, n = H.nHead, map = a.headToGeo, L = a.lines, raw = fit.posed, T = H.template, sx = this.w / fit.size[0], sy = this.h / fit.size[1], [fx, fy, cx, cy] = fit.K;
     const inv = new Uint16Array(n); for (let i = 0; i < n; i++) inv[map[i]] = i; const len = m => { let s = 0; for (let i = 0; i < L.length; i += 62) { const p = m(L[i]) * 3, q = m(L[i + 1]) * 3; s += Math.hypot(raw[p] - raw[q], raw[p + 1] - raw[q + 1], raw[p + 2] - raw[q + 2]); } return s; }, swap = len(i => inv[i]) < len(i => i); // edges are short in the right order
     const V = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const j = (swap ? inv[i] : i) * 3; V[i * 3] = raw[j]; V[i * 3 + 1] = raw[j + 1]; V[i * 3 + 2] = raw[j + 2]; }
-    const A = align(T, V, n), P0 = new Float32Array(n * 2), P1 = new Float32Array(n * 2), px = (x, y, z, o, i) => { o[i * 2] = (fx * x / z + cx) * sx; o[i * 2 + 1] = (fy * y / z + cy) * sy; };
-    for (let i = 0; i < n; i++) { const [x, y, z] = A(T[i * 3], T[i * 3 + 1], T[i * 3 + 2]); px(x, y, z, P0, i); px(V[i * 3], V[i * 3 + 1], V[i * 3 + 2], P1, i); }
+    const { to } = similarity(T, V, Array.from({ length: Math.ceil(n / 5) }, (_, i) => i * 5)), P0 = new Float32Array(n * 2), P1 = new Float32Array(n * 2), px = (x, y, z, o, i) => { o[i * 2] = (fx * x / z + cx) * sx; o[i * 2 + 1] = (fy * y / z + cy) * sy; };
+    for (let i = 0; i < n; i++) { const [x, y, z] = to(T.subarray(i * 3, i * 3 + 3)); px(x, y, z, P0, i); px(V[i * 3], V[i * 3 + 1], V[i * 3 + 2], P1, i); }
     const F = new Float32Array(n), R = a.ring; for (let i = 0; i < n; i++) { let X = 0, Y = 0, Z = 0; const x = V[i * 3], y = V[i * 3 + 1], z = V[i * 3 + 2]; for (let k = 0; k < 8; k++) { const p = R[i * 8 + k], q = R[i * 8 + (k + 1 & 7)]; if (p >= n || q >= n) continue; const ax = V[p * 3] - x, ay = V[p * 3 + 1] - y, az = V[p * 3 + 2] - z, bx = V[q * 3] - x, by = V[q * 3 + 1] - y, bz = V[q * 3 + 2] - z; X += ay * bz - az * by; Y += az * bx - ax * bz; Z += ax * by - ay * bx; } F[i] = -(X * x + Y * y + Z * z) / ((Math.hypot(X, Y, Z) || 1) * (Math.hypot(x, y, z) || 1)); }
     // the mesh ends in an open edge on the chest: its last rows fade out
     const seen = i => a.region[i * 8 + 7] >= 128, deg = new Uint8Array(n), rim = new Uint8Array(n).fill(9); let low = 9; for (let i = 0; i < L.length; i += 2) if (seen(L[i]) && seen(L[i + 1])) { deg[L[i]]++; deg[L[i + 1]]++; low = Math.min(low, T[L[i] * 3 + 1]); }
@@ -59,12 +60,4 @@ export class Scan {
   bracket(g, X, Y, d) { const [a, b, w, h] = this.box, p = .12, m = 16 * d, W = this.c.width - m, H = this.c.height - m, x = Math.max(m, X(0) + m, X(a - w * p)), y = Math.max(m, Y(0) + m, Y(b - h * p)), x2 = Math.min(W, X(this.w) - m, X(a + w * (1 + p))), y2 = Math.min(H, Y(this.h) - m, Y(b + h * (1 + p))), l = Math.min(x2 - x, y2 - y) * .14; g.strokeStyle = '#fff'; g.lineWidth = 2 * d; g.lineCap = g.lineJoin = 'round'; g.beginPath(); for (const [q, r, u, z] of [[x, y, 1, 1], [x2, y, -1, 1], [x2, y2, -1, -1], [x, y2, 1, -1]]) { g.moveTo(q + u * l, r); g.lineTo(q, r); g.lineTo(q, r + z * l); } g.stroke(); }
   /** The face cut out for the corner of the build-up. */
   portrait() { if (!this.src) return null; const c = document.createElement('canvas'); c.width = 240; c.height = 300; const [a, b, w, h] = this.box || [0, 0, this.w, this.h], s = Math.min(this.w, this.h * .8, Math.max(w * 1.7, h * 1.3)), x = clamp(a + w / 2 - s / 2, 0, this.w - s), y = clamp(b + h * .48 - s * .625, 0, this.h - s * 1.25), q = (this.src.width || this.w) / this.w; c.getContext('2d').drawImage(this.src, x * q, y * q, s * q, s * 1.25 * q, 0, 0, 240, 300); return c; }
-}
-/** Best turn, size and place that puts points T onto V (Horn 1987): returns a function for one point. */
-function align(T, V, n) {
-  const a = [0, 0, 0], b = [0, 0, 0], S = new Float64Array(9); let m = 0, tt = 0, vv = 0; for (let i = 0; i < n; i += 5, m++) for (let k = 0; k < 3; k++) { a[k] += T[i * 3 + k]; b[k] += V[i * 3 + k]; } for (let k = 0; k < 3; k++) { a[k] /= m; b[k] /= m; }
-  for (let i = 0; i < n; i += 5) for (let j = 0; j < 3; j++) { const t = T[i * 3 + j] - a[j]; tt += t * t; vv += (V[i * 3 + j] - b[j]) ** 2; for (let k = 0; k < 3; k++) S[j * 3 + k] += t * (V[i * 3 + k] - b[k]); }
-  const [xx, xy, xz, yx, yy, yz, zx, zy, zz] = S, N = [[xx + yy + zz, yz - zy, zx - xz, xy - yx], [yz - zy, xx - yy - zz, xy + yx, zx + xz], [zx - xz, xy + yx, yy - xx - zz, yz + zy], [xy - yx, zx + xz, yz + zy, zz - xx - yy]], c = S.reduce((s, x) => s + Math.abs(x), 0) || 1; let q = [.5, .6, .4, .3];
-  for (let i = 0; i < 300; i++) { const r = N.map((R, j) => R.reduce((s, x, k) => s + x * q[k], c * q[j])), l = Math.hypot(...r); q = r.map(x => x / l); } const [w, x, y, z] = q, s = Math.sqrt(vv / tt), R = [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)].map(v => v * s);
-  return (X, Y, Z) => { X -= a[0]; Y -= a[1]; Z -= a[2]; return [R[0] * X + R[1] * Y + R[2] * Z + b[0], R[3] * X + R[4] * Y + R[5] * Z + b[1], R[6] * X + R[7] * Y + R[8] * Z + b[2]]; };
 }

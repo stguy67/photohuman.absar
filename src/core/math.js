@@ -48,6 +48,13 @@ export function rotAbout(r, p, o = new Float32Array(16)) {
   return o;
 }
 export const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+/** Best turn, size and place that put points A onto B, both xyz lists, over the vertices in idx (Horn 1987): {s, R, t}, to(p) for one point, err the root mean square distance left. */
+export function similarity(A, B, idx) {
+  const n = idx.length, a = [0, 0, 0], b = [0, 0, 0], S = new Float64Array(9); for (const i of idx) for (let k = 0; k < 3; k++) { a[k] += A[i * 3 + k] / n; b[k] += B[i * 3 + k] / n; } let va = 0, vb = 0; for (const i of idx) for (let k = 0; k < 3; k++) { const p = A[i * 3 + k] - a[k]; va += p * p; vb += (B[i * 3 + k] - b[k]) ** 2; for (let l = 0; l < 3; l++) S[k * 3 + l] += p * (B[i * 3 + l] - b[l]); }
+  const [xx, xy, xz, yx, yy, yz, zx, zy, zz] = S, N = [[xx + yy + zz, yz - zy, zx - xz, xy - yx], [yz - zy, xx - yy - zz, xy + yx, zx + xz], [zx - xz, xy + yx, yy - xx - zz, yz + zy], [xy - yx, zx + xz, yz + zy, zz - xx - yy]], sh = Math.sqrt(va * vb) + 1e-12; let q = [.5, .5, .5, .5]; for (let t = 0; t < 600; t++) { const r = N.map((v, i) => v[0] * q[0] + v[1] * q[1] + v[2] * q[2] + v[3] * q[3] + sh * q[i]), l = Math.hypot(...r); q = r.map(v => v / l); }
+  const [w, x, y, z] = q, R = [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)], s = Math.sqrt(vb / va), t = [0, 1, 2].map(k => b[k] - s * (R[k * 3] * a[0] + R[k * 3 + 1] * a[1] + R[k * 3 + 2] * a[2]));
+  let e = 0; const to = (p, o = [0, 0, 0]) => { for (let k = 0; k < 3; k++) o[k] = s * (R[k * 3] * p[0] + R[k * 3 + 1] * p[1] + R[k * 3 + 2] * p[2]) + t[k]; return o; }; for (const i of idx) { const c = to([A[i * 3], A[i * 3 + 1], A[i * 3 + 2]]); e += (c[0] - B[i * 3]) ** 2 + (c[1] - B[i * 3 + 1]) ** 2 + (c[2] - B[i * 3 + 2]) ** 2; } return { s, R, t, to, err: Math.sqrt(e / n) };
+}
 /** sRGB to linear light: one value 0..1, a table for the 256 steps of a picture, and a picker's hex colour as [r,g,b] (an array is taken as linear already). */
 export const linear = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
 export const LINEAR = Float32Array.from({ length: 256 }, (_, i) => linear(i / 255));
