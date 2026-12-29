@@ -62,7 +62,7 @@ void surface(inout Out o){
  vec3 D=envDiffuse(Na)*aoBounce(ao,alb*vec3(1.,.8,.8)),D0=envDiffuse(Rh*vec3(0,0,1));float sh[4];for(int i=0;i<4;i++)sh[i]=1.;vec3 K=vec3(0);
  for(int i=0;i<lightCount();i++){vec3 L=uLDir[i].xyz,Lh=L*Rh;float nl=dot(N,L),wr=tooth?.18:.12,w=saturate((nl+wr)/(1.+wr)),v=lipVis(p,Lh,uLDir[i].w);float s=w>0.&&v>0.?shadow(i,vP,N0,nz,.0006)*hairShadow(vP,L,nz,.012):0.;sh[i]=s*v;D+=uLCol[i].rgb*(w*s*v*mix(1.,bao,.6)/PI);D0+=uLCol[i].rgb*(saturate(Lh.z)/PI);
   if(uLCol[i].w>.5&&nl>0.){vec3 H=normalize(L+V);float a=sq(rough)+uLDir[i].w*.35;K+=uLCol[i].rgb*(nl*s*v*min(D_GGX(saturate(dot(N,H)),a)*V_Smith(NoV,nl,a),9.)*shade*F_Schlick(f0,saturate(dot(H,V))));}}
- D+=D0*vec3(.050,.022,.019)*(.35+.65*sky)*(tooth?.8*bao+.1:1.);/* light that bounced around inside */ if(tooth)D*=mix(vec3(1.,.74,.62),vec3(1),smoothstep(0.,.35,ao));
+ D+=D0*vec3(.050,.022,.019)*(.35+.65*sky)*(tooth?.8*bao+.1:1.);/* light that bounced around inside */ if(tooth){float near=(1.-smoothstep(3.,11.,la.z-p.z))*(1.-smoothstep(.08,.45,sky));/* just behind barely parted lips teeth stay pale: light comes through the lips and from tooth to tooth */ D=D*mix(vec3(1.,.74,.62),vec3(1),max(smoothstep(0.,.35,ao),near*.8))+D0*vec3(.36,.29,.25)*(near*bao);}
  vec3 R=reflect(-V,N);float vis=lipVis(p,R*Rh,.10+rough)*mix(bao,1.,.35)*mix(1.,sao,.3)*shade;vec2 e=envBRDF(rough,NoV);
  vec3 sp=envSpecular(R,rough)*vis*specShadow(R,rough,sh)+D0*vec3(.10,.045,.04)*(1.-vis)*sky;o.specular=sp*(f0*e.x+e.y*.8)+K;
  o.diffuse=D;o.sss=sss;o.albedo=alb;o.N=N;

@@ -132,8 +132,14 @@ export class Groomer {
     return { n, K, per, rows, attrRows: ar, pts: toHalf(F), A, B, sumLen: len.reduce((a, b) => a + b, 0) };
   }
 
-  /** Colour that hair close to the skin lends it: hair area per skin area as a picture in head UV, one layer per kind. deep: how far from the skin a hair still counts (m), soft: blur (m). */
-  _under(k, raw, Q, n, K, len, wid, deep, soft, gain, weigh) {
+  /** Which texels of the under-hair picture lie on the head: 1 inside, 0 outside. */
+  _isle() {
+    if (this.isle) return this.isle; const S = US, { uv, nHeadTris } = this.G, A = new Float32Array(S * S); for (let t = 0; t < nHeadTris; t++) {
+      const e = t * 6, ax = uv[e] * S, ay = (1 - uv[e + 1]) * S, bx = uv[e + 2] * S - ax, by = (1 - uv[e + 3]) * S - ay, cx = uv[e + 4] * S - ax, cy = (1 - uv[e + 5]) * S - ay, d = bx * cy - by * cx; if (!d) continue; const x1 = min(S - 1, floor(ax + max(0, bx, cx))), y1 = min(S - 1, floor(ay + max(0, by, cy)));
+      for (let y = max(0, floor(ay + min(0, by, cy))); y <= y1; y++) for (let x = max(0, floor(ax + min(0, bx, cx))); x <= x1; x++) { const u = x + .5 - ax, v = y + .5 - ay, g = (u * cy - v * cx) / d, h = (bx * v - by * u) / d; if (g > -.01 && h > -.01 && g + h < 1.01) A[x + y * S] = 1; } } return this.isle = A;
+  }
+  /** Colour that hair close to the skin lends it: hair area per skin area as a picture in head UV, one layer per kind. deep: how far from the skin a hair still counts (m), soft: blur (m). seam: the blur does not fade out where the picture is cut open, which would be a pale line down the back of a cropped head. */
+  _under(k, raw, Q, n, K, len, wid, deep, soft, gain, weigh, seam) {
     const S = US, uv = this.G.uv, { tris } = this.G, p = this.pos; if (!uv) return; const M = new Float32Array(S * S), Od = new Float32Array(S * S); let mpt = 0, x0 = S, x1 = 0, y0 = S, y1 = 0;
     for (let i = 0; i < n; i++) {
       const t = Q.tri[i], a = tris[3 * t] * 3, b = tris[3 * t + 1] * 3, c = tris[3 * t + 2] * 3, e = t * 6, b0 = Q.bar[2 * i], b1 = Q.bar[2 * i + 1], b2 = 1 - b0 - b1; const u0 = uv[e] * b0 + uv[e + 2] * b1 + uv[e + 4] * b2, v0 = uv[e + 1] * b0 + uv[e + 3] * b1 + uv[e + 5] * b2;
@@ -144,7 +150,7 @@ export class Groomer {
         const X = floor((u0 + al * du1 + be * du2) * S), Y = floor((1 - v0 - al * dv1 - be * dv2) * S); if (X < 0 || Y < 0 || X >= S || Y >= S) continue; const m = X + Y * S; M[m] += w; Od[m] += w * od; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; } }
     const R = max(1, Math.round(soft / (mpt / n) * 2)), g = Float32Array.from({ length: R + 1 }, (_, i) => exp(-i * i / (R * R * .5))); const gs = 1 / (g.reduce((a, b) => a + b) * 2 - 1); for (let i = 0; i <= R; i++) g[i] *= gs; x0 = max(0, x0 - R); y0 = max(0, y0 - R); x1 = min(S - 1, x1 + R); y1 = min(S - 1, y1 + R);
     const blur = A => { const T = new Float32Array(S * S); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const v = A[x + y * S]; if (v) for (let i = -R; i <= R; i++) { const X = x + i; if (X >= 0 && X < S) T[X + y * S] += v * g[abs(i)]; } } A.fill(0); for (let y = y0; y <= y1; y++) for (let i = -R; i <= R; i++) { const Y = y + i; if (Y < 0 || Y >= S) continue; const w = g[abs(i)]; for (let x = x0; x <= x1; x++) A[x + Y * S] += T[x + y * S] * w; } };
-    blur(M); blur(Od); const a = new Uint8Array(S * S), o = new Uint8Array(S * S); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const m = x + y * S; if (M[m] > 1e-3) { a[m] = 255 * (1 - exp(-M[m] * gain)) + .5; o[m] = 255 * sat(Od[m] / M[m] / 16 + .5) + .5; } } this.um[k] = { a, o };
+    blur(M); blur(Od); if (seam) { const C = this._isle().slice(); blur(C); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const m = x + y * S, f = 1 / max(.4, C[m]); if (M[m] && C[m]) { M[m] *= f; Od[m] *= f; } } } const a = new Uint8Array(S * S), o = new Uint8Array(S * S); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const m = x + y * S; if (M[m] > 1e-3) { a[m] = 255 * (1 - exp(-M[m] * gain)) + .5; o[m] = 255 * sat(Od[m] / M[m] / 16 + .5) + .5; } } this.um[k] = { a, o };
   }
   /** r scalp, g beard, b brows, a: odds that the hair there is grey (strongest layer wins). */
   _underMap() {
@@ -247,7 +253,7 @@ export class Groomer {
       const o = i * K * 3, edge = .002 - .006 * hash(i * 13 + 7) ** 2, h = eff[i] / (K - 1); for (let k = Math.ceil(.008 / h); k < K - 1; k++) { const q = o + 3 * k, y = (raw[q + 1] - O[1]) / sc; if (y < 1.585) break; if (inside((raw[q] - O[0]) / sc, y, (raw[q + 2] - O[2]) / sc) >= edge) continue;
         const u = k / (K - 1), p = raw.slice(o, o + 3 * k + 3); for (let j = 1; j < K; j++) { const v = j * u, a = min(k - 1, v | 0), w = v - a; for (let e = 0; e < 3; e++) raw[o + 3 * j + e] = mix(p[3 * a + e], p[3 * a + 3 + e], w); } eff[i] *= u; len[i] *= u; break; } }
     let extra = null, guides = null; if (long) { const g = yield* this._guides(raw, Q, n, K, eff, side); extra = g.link; guides = g; }
-    this._under('scalp', raw, Q, n, K, len, wid, .0045, .0013, S.style === 'buzz' ? 1.7 : st.cover || (st.swoop ? 1.9 : 1.15) /* the crown of short swept hair is as open as that of a crop */, parted && !st.soft && (i => { const z = Q.tp[3 * i + 2]; return 1 - .6 * exp(-(((Q.tp[3 * i] - partAt(z) - .0016 * noise(z * 75, 1, 5)) / .0032) ** 2)) * sm(-.035, .01, z); })); yield; const o = this.pack(Q, K, raw, len, wid, grey, order, extra, yield* this._crevice(raw, Q, n, K, wid, len, S.style === 'buzz' ? .35 : st.crev || .8)); o.kind = 'scalp'; o.curly = om > 150; o.adv = adv; o.taper = st.taper; o.guides = guides; o.world = raw; o.wid = wid; o.len = len; o.long = long; return o;
+    this._under('scalp', raw, Q, n, K, len, wid, .0045, .0013, S.style === 'buzz' ? 1.7 : st.cover || (st.swoop ? 1.9 : 1.15) /* the crown of short swept hair is as open as that of a crop */, parted && !st.soft && (i => { const z = Q.tp[3 * i + 2]; return 1 - .6 * exp(-(((Q.tp[3 * i] - partAt(z) - .0016 * noise(z * 75, 1, 5)) / .0032) ** 2)) * sm(-.035, .01, z); }), S.style === 'buzz'); yield; const o = this.pack(Q, K, raw, len, wid, grey, order, extra, yield* this._crevice(raw, Q, n, K, wid, len, S.style === 'buzz' ? .35 : st.crev || .8)); o.kind = 'scalp'; o.curly = om > 150; o.adv = adv; o.taper = st.taper; o.guides = guides; o.world = raw; o.wid = wid; o.len = len; o.long = long; return o;
   }
   /** For points 0..n the index of the nearest guide among points 0..m on the same side of the part (-1 for guides themselves). */
   _nearest(p, side, n, m, size) {
