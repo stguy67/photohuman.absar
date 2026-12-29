@@ -1,7 +1,7 @@
 // Which pixels of a photo are hair, face, other skin, clothes or things worn (glasses, hats)?
 // Google's selfie multiclass segmenter (256 x 256, Apache 2.0) looks at the photo twice, once with room for long hair and once close up (and again at places it is asked about);
 // a guided filter then lets the soft masks follow the edges in the photo itself. Runs in segment.worker.js, or on the page when workers are blocked.
-import { startWorker } from './worker.js';
+import { runJob } from './worker.js';
 const NAMES = ['back', 'hair', 'body', 'face', 'clothes', 'other'], N = 256, LOW = 384, { min, max, round, ceil, floor, hypot } = Math, sat = x => x < 0 ? 0 : x > 1 ? 1 : x;
 const gone = s => { if (s?.aborted) throw Object.assign(new Error('cancelled'), { name: 'AbortError', code: 'cancelled' }); };
 
@@ -73,12 +73,5 @@ export async function segment(photo, face, { base = 'assets/', views = [], signa
   gone(signal); const [x, y, w, h] = face.box, s = hypot(w, h) / 1.45, cx = x + w / 2, cy = y + h / 2, { width: PW, height: PH, data } = photo, box = inside(cx - s * 1.75, cy - s * 1.55, s * 3.5, s * 3.7, PW, PH), tb = inside(cx - s * .95, cy - s * 1.05, s * 1.9, s * 2.05, PW, PH);
   const [X, Y, W, H] = box, px = new Uint8ClampedArray(W * H * 4); for (let j = 0; j < H; j++) px.set(data.subarray(((Y + j) * PW + X) * 4, ((Y + j) * PW + X + W) * 4), j * W * 4);
   const job = { px, W, H, tight: [tb[0] - X, tb[1] - Y, tb[2], tb[3]], face: [x - X, y - Y, w, h], views: views.map(v => v.map(([a, b, c]) => [a - X, b - Y, c])) }, root = typeof document !== 'undefined' ? document.baseURI : import.meta.url, o = { lib: new URL('../../vendor/mediapipe/', import.meta.url).href, model: new URL(base + 'photo/seg.tflite', root).href };
-  const m = await inWorker(job, o, signal, onProgress).catch(e => { if (e?.name === 'AbortError') throw e; console.info('segment: on the page, ' + (e?.message || e)); return work(job, { ...o, signal, onProgress }); }); gone(signal); return { width: W, height: H, box, ...m };
-}
-function inWorker(job, o, signal, onProgress) {
-  return new Promise((ok, no) => {
-    let w, t; const end = (f, v) => { clearTimeout(t); signal?.removeEventListener('abort', stop); w?.terminate(); f(v); }, stop = () => end(no, Object.assign(new Error('cancelled'), { name: 'AbortError', code: 'cancelled' })); signal?.addEventListener('abort', stop);
-    try { w = startWorker(new URL('./segment.worker.js', import.meta.url).href, true); } catch (e) { return end(no, e); } t = setTimeout(() => end(no, new Error('no answer')), 8000);
-    w.onerror = e => { e.preventDefault?.(); end(no, new Error(e.message || 'blocked')); }; w.onmessage = ({ data: d }) => { if (d.hello) { clearTimeout(t); try { w.postMessage({ job, o }); } catch (e) { end(no, e); } } else if (d.error) end(no, new Error(d.error)); else if (d.fraction) onProgress?.(d.fraction); else end(ok, d.masks); };
-  });
+  const m = await runJob(new URL('./segment.worker.js', import.meta.url).href, { job, o }, { classic: true, signal, onProgress }).then(d => d.masks).catch(e => { if (e?.name === 'AbortError') throw e; console.info('segment: on the page, ' + (e?.message || e)); return work(job, { ...o, signal, onProgress }); }); gone(signal); return { width: W, height: H, box, ...m };
 }

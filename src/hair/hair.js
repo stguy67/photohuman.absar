@@ -5,6 +5,7 @@ import { VERTEX } from '../shaders/common.glsl.js';
 import { STRANDS, RIBBON_VS, RIBBON_FS, EDGE_VS, EDGE_FS, UNDER_FS } from './hair.glsl.js';
 import { SCALP, BEARD, scalpStyle, beardStyle, dressed } from './styles.js';
 import { Sim } from './sim.js';
+import { answered, startWorker } from '../photo/worker.js';
 export const KIND = { scalp: 0, beard: 1, brows: 2, lashes: 3, fuzz: 4 }, { min, max, sqrt, log, pow, hypot, abs } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x));
 /** A beard's own values for one zone, all optional (null: like the rest). Density and length multiply the beard's; grey, -1..1, makes a zone whiter or darker than the beard as a whole. */
 const ZONE = ['moustache', 'chin', 'cheek', 'jaw'], ZONED = ZONE.flatMap(z => [z + 'Density', z + 'Length', z + 'Grey']), own = (b, k) => ZONE.map(z => b[z + k]), any = v => v.some(x => x != null);
@@ -67,7 +68,7 @@ class Hair {
     const lm = Array.from({ length: 68 }, (_, i) => [0, 1, 2].map(k => [0, 1, 2].reduce((s, j) => s + a.base[a.lmIdx[i * 3 + j] * 3 + k] * a.lmWgt[i * 3 + j], 0))), headWgt = new Float32Array(H.nBody); for (let i = 0; i < H.nBody; i++) for (let k = 0; k < 4; k++) if (a.skinIdx[i * 4 + k] >= 5 && a.skinIdx[i * 4 + k] <= 7) headWgt[i] += a.skinWgt[i * 4 + k] / 255;
     this.mesh = { tpl: a.base, tris: new Uint32Array(tris), uv: new Float32Array(uv), nHeadTris, region: a.region, lm, headWgt, eyes: m.eyes };
     try {
-      const src = new URL('./groom.worker.js', import.meta.url).href; let w; try { w = new Worker(src, { type: 'module' }); } catch { /* a frame without an origin of its own: the worker starts from a blob */ w = new Worker(URL.createObjectURL(new Blob([`const q = []; onmessage = e => q.push(e); import(${JSON.stringify(src)}).then(() => q.forEach(e => self.onmessage(e)), e => setTimeout(() => { throw e; }));`], { type: 'text/javascript' }))); } await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('no answer')), 8000); w.onerror = e => { clearTimeout(t); no(new Error(e.message || 'blocked')); }; w.onmessage = () => { clearTimeout(t); ok(); }; w.postMessage({ mesh: this.mesh }); });
+      const w = await answered(startWorker(new URL('./groom.worker.js', import.meta.url).href), { mesh: this.mesh });
       w.onmessage = ({ data }) => this._done(data); w.onerror = e => { console.warn('hair worker stopped: ' + e.message); this._local(); this.busy = null; this.sentShape = null; this.keys = {}; this.check(true); }; /* the page has seen neither the shape nor any layer yet, so everything starts afresh */ this.worker = w;
     } catch (e) { await this._local(); }
   }

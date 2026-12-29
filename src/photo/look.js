@@ -11,7 +11,7 @@ import { hairline } from '../hair/groom.js';
 import { readGlasses } from '../readglasses.js';
 import { lobesIn, readEarrings } from '../readearrings.js';
 import { rimOf, lumpOf, flowOf, roundOf, peakOf, tiedOf, bareOf } from './worn.js';
-import { startWorker } from './worker.js';
+import { runJob } from './worker.js';
 const { abs, min, max, exp, log, sqrt, floor, round, hypot, atan2, PI, sin, cos } = Math, sat = x => x < 0 ? 0 : x > 1 ? 1 : x, clamp = (x, a, b) => x < a ? a : x > b ? b : x, ss = (a, b, x) => { x = sat((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const LIN = Float32Array.from({ length: 256 }, (_, i) => i <= 10 ? i / 255 / 12.92 : ((i / 255 + .055) / 1.055) ** 2.4), enc = v => v <= .0031308 ? v * 12.92 : 1.055 * max(v, 0) ** (1 / 2.4) - .055, lum = (r, g, b) => .2126 * r + .7152 * g + .0722 * b;
 const hex = c => '#' + c.map(v => round(sat(enc(v)) * 255).toString(16).padStart(2, '0')).join(''), q_ = (v, q) => { if (!v.length) return NaN; const s = Float32Array.from(v).sort(); return s[clamp(round(q * (s.length - 1)), 0, s.length - 1)]; }, med = v => q_(v, .5), r2 = x => round(x * 100) / 100;
@@ -252,13 +252,6 @@ export function* matchHair(look, fit, masks, rig, { budget, debug } = {}) {
 /** guessLook, then matchHair, off the page's main thread if possible. */
 export async function readLook(photo, fit, masks, skin, rig, { signal, onProgress, budget = 24000 } = {}) {
   const gone = () => { if (signal?.aborted) throw Object.assign(new Error('cancelled'), { name: 'AbortError', code: 'cancelled' }); }; gone(); const f = { K: fit.K, size: fit.size, posed: fit.posed, base: fit.base, eyes: fit.eyes }, sk = { tone: skin?.tone, gauge: skin?.gauge, brows: skin?.brows };
-  try { return await inWorker({ photo: { width: photo.width, height: photo.height, data: photo.data }, fit: f, masks, skin: sk, rig, budget }, signal, onProgress); }
+  try { return (await runJob(new URL('./look.worker.js', import.meta.url).href, { photo: { width: photo.width, height: photo.height, data: photo.data }, fit: f, masks, skin: sk, rig, budget }, { signal, onProgress })).look; }
   catch (e) { gone(); console.info('look: on the page, ' + (e?.message || e)); let it; try { it = matchHair(guessLook(photo, f, masks, sk, rig), f, masks, rig, { budget }); } catch (x) { console.warn('look: ' + (x.stack || x)); return { hair: { style: 'short' }, beard: { style: 'none' }, notes: ['Hair and beard could not be read from this photo. Choose them under Hair.'] }; } let s; for (let last = performance.now(); !(s = it.next()).done;) { if (s.value) onProgress?.(s.value); if (performance.now() - last > 12) { await new Promise(r => setTimeout(r)); gone(); last = performance.now(); } } return s.value; }
-}
-function inWorker(job, signal, onProgress) {
-  return new Promise((ok, no) => {
-    let w, t; const end = (f, v) => { clearTimeout(t); signal?.removeEventListener('abort', stop); w?.terminate(); f(v); }, stop = () => end(no, new Error('cancelled')); signal?.addEventListener('abort', stop);
-    try { w = startWorker(new URL('./look.worker.js', import.meta.url).href); } catch (e) { return end(no, e); } t = setTimeout(() => end(no, new Error('no answer')), 8000);
-    w.onerror = e => { e.preventDefault?.(); end(no, new Error(e.message || 'blocked')); }; w.onmessage = ({ data: d }) => { if (d.hello) { clearTimeout(t); try { w.postMessage(job); } catch (e) { end(no, e); } } else if (d.error) end(no, new Error(d.error)); else if (d.fraction) onProgress?.(d.fraction); else end(ok, d.look); };
-  });
 }

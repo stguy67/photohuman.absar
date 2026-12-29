@@ -2,6 +2,7 @@
 import { clamp, smooth } from '../core/math.js';
 import { compile, estimate, Mouth } from './lipsync.js';
 import { spring } from './idle.js';
+import { openWorker } from '../photo/worker.js';
 /** gb: British spelling-to-sound. The names are those of the voice files. */
 export const VOICES = [
   { id: 'harper', label: 'Harper', hint: 'Clear, friendly American voice, female' }, { id: 'zoey', label: 'Zoey', hint: 'Lively young American voice, female' }, { id: 'delia', label: 'Delia', hint: 'Warm, grounded American voice, female' }, { id: 'maeve', label: 'Maeve', hint: 'Bright British voice, female', gb: true },
@@ -22,8 +23,8 @@ class Voice {
   /** onRest: called when the model has been let go; the next call starts it again. */
   constructor(base, vendor, onProgress, onRest) { this.n = this.busy = this.fails = 0; this.wait = new Map(); this.args = [base, vendor]; this.tell = onProgress; this.gone = onRest; }
   async _open() {
-    const src = new URL('./voice.worker.js', import.meta.url).href, make = [() => new Worker(src, { type: 'module' }), () => new Worker(URL.createObjectURL(new Blob([`const q = []; onmessage = e => q.push(e); import(${JSON.stringify(src)}).then(() => q.forEach(e => self.onmessage(e)), e => setTimeout(() => { throw e; }));`], { type: 'text/javascript' })))];
-    for (const f of make) { let w; try { w = f(); await new Promise((ok, no) => { let n = 12; const t = setInterval(() => { if (--n) return; clearInterval(t); no(new Error('worker does not answer')); }, 1000); /* counted, not timed: the answer may wait behind a slow picture */ w.onerror = e => { clearInterval(t); no(new Error(e.message || 'worker')); }; w.onmessage = ({ data }) => { if (data.id === 0) { clearInterval(t); ok(); } }; w.postMessage({ id: 0, op: 'init', args: this.args }); }); w.onerror = e => { for (const p of this.wait.values()) p.no(new Error(e.message || 'worker')); this.wait.clear(); }; w.onmessage = ({ data }) => { if (data.progress != null) return this.tell?.(data.progress); const p = this.wait.get(data.id); this.wait.delete(data.id); data.ok ? p?.ok(data.value) : p?.no(new Error(data.error)); }; this.w = w; return; } catch (e) { console.info('voice worker:', e.message); w?.terminate(); } }
+    const w = await openWorker(new URL('./voice.worker.js', import.meta.url).href, { id: 0, op: 'init', args: this.args }, { name: 'voice', wait: 12000, counted: true, ready: d => d.id === 0 });
+    if (w) { w.onerror = e => { for (const p of this.wait.values()) p.no(new Error(e.message || 'worker')); this.wait.clear(); }; w.onmessage = ({ data }) => { if (data.progress != null) return this.tell?.(data.progress); const p = this.wait.get(data.id); this.wait.delete(data.id); data.ok ? p?.ok(data.value) : p?.no(new Error(data.error)); }; this.w = w; return; }
     const { VoiceCore } = await import('./voice.core.js' + (this.fails ? '?' + this.fails : '')) /* a browser remembers an address that failed */; const c = this.here = new VoiceCore(...this.args); c.onPage = true;
   }
   async call(op, ...args) {

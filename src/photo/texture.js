@@ -3,7 +3,7 @@
 //   1 lay the head over the photo: which skin is seen, how squarely      2 estimate the light and take it out, with shadows and shine
 //   3 split what is left: broad colour per vertex (continues over the whole head without a seam), folds, fine detail
 //   4 where the photo shows nothing good, the other half of the face, then patches of this same skin take over, frequency by frequency
-import { startWorker } from './worker.js'; import { solveFolds, creases } from './folds.js'; import { locus, devel, scene, whites, paleHair, level, tint as tintOf, SHEEN } from './tone.js';
+import { runJob } from './worker.js'; import { solveFolds, creases } from './folds.js'; import { locus, devel, scene, whites, paleHair, level, tint as tintOf, SHEEN } from './tone.js';
 const { abs, min, max, exp, log, sqrt, floor, round, sin, cos, atan2, hypot, PI } = Math;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, sat = x => x < 0 ? 0 : x > 1 ? 1 : x, ss = (a, b, x) => { x = sat((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t;
 const soft = (x, m) => m * Math.tanh(x / m), F32 = n => used?.get(n)?.pop()?.fill(0) || new Float32Array(n);
@@ -381,15 +381,8 @@ let cache = null; const headOf = async (base, human) => cache ||= (async () => {
 export async function bakeSkin(photo, fit, masks, { base = 'assets/', size = 2048, onProgress, signal, human, look } = {}) {
   if (signal?.aborted) throw cancelled(); const head = await headOf(base, human); if (signal?.aborted) throw cancelled(); const job = { ...prepare(photo, fit), masks: masks || null, head, size, look, folds: {} };
   const page = async job => { const it = bake(job); let s; try { while (!(s = it.next()).done) { onProgress?.(s.value); await new Promise(r => setTimeout(r)); if (signal?.aborted) throw cancelled(); } } finally { it.return(); /* lets go of its arrays */ } return s.value; }, known = e => e.name === 'AbortError' || typeof e.code === 'string';
-  let run = job => inWorker(job, onProgress, signal); for (let half = false; ;) try { const s = await run(half ? { ...job, size: size / 2 } : job); if (half) s.notes.push('This device was short of memory, so the skin has less fine detail.'); return s; } catch (e) {
+  let run = async job => (await runJob(new URL('./texture.worker.js', import.meta.url).href, job, { signal, onProgress })).skin; for (let half = false; ;) try { const s = await run(half ? { ...job, size: size / 2 } : job); if (half) s.notes.push('This device was short of memory, so the skin has less fine detail.'); return s; } catch (e) {
     // no worker: the same on the page. A worker that broke down on the way, mostly for want of memory, would do so again: once more with half the size, which takes a quarter of the memory
     if (known(e)) throw e; if (run !== page && !e.began) { console.info('skin: on the page, ' + (e.message || e)); run = page; } else if (!half && size > 1024) { console.warn('skin: again at half the size, ' + (e.message || e)); half = true; } else throw e;
   }
-}
-function inWorker(job, onProgress, signal) {
-  return new Promise((ok, no) => {
-    let w, t, began = false; const fail = (text, more) => end(no, Object.assign(new Error(text), { began }, more)), stop = () => end(no, cancelled()), end = (f, v) => { clearTimeout(t); signal?.removeEventListener('abort', stop); w?.terminate(); f(v); }; signal?.addEventListener('abort', stop);
-    try { w = startWorker(new URL('./texture.worker.js', import.meta.url).href); } catch (e) { return end(no, e); } t = setTimeout(() => fail('no answer'), 8000);
-    w.onerror = e => { e.preventDefault?.(); fail(e.message || 'blocked'); }; w.onmessageerror = () => fail('out of memory'); w.onmessage = ({ data: d }) => { if (d.hello) { clearTimeout(t); began = true; try { w.postMessage(job); } catch (e) { fail(e.message); } /* no room for a copy of the job */ } else if (d.error) fail(d.error, d.code && { code: d.code }); else if (d.fraction != null) onProgress?.(d.fraction); else end(ok, d.skin); };
-  });
 }
