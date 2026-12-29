@@ -10,7 +10,7 @@ const DARK = [.026, .028, .032], FILL = .3;       // studio backdrop; share of t
 // studio light per step: main lamp, second lamp from behind, even light. The relief gets a small lamp from far to the side.
 const lamp = (yaw, pitch, power, size, warm) => ({ yaw, pitch, power, size, warm }), LOOK = {
   mesh: [lamp(-2, 38, 1.3, 16, .08), lamp(150, 24, .8, 9, -.12), .08], relief: [lamp(-40, 26, 1.55, 5, .08), lamp(128, 24, 1.0, 9, -.12), .11],
-  skin: [lamp(-14, 34, 2.6, 15, .1), lamp(153, 30, 2.2, 9, -.12), .17] };
+  skin: [lamp(-14, 24, 2.6, 15, .1), lamp(153, 30, 2.2, 9, -.12), .22] }; // the lamp stands low enough to reach under the chin: a neck left to scattered light alone looks redder than the face
 LOOK.fit = LOOK.mesh; for (const k of ['eyes', 'hair', 'cloth', 'light']) LOOK[k] = LOOK.skin;
 let film = new URLSearchParams(location.search).get('film'); // ?build&film=15 plays the clean version of that length, once
 

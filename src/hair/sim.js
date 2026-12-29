@@ -24,7 +24,7 @@ export function prepare(g, pose) { for (const S of [g.head, g.body]) S.out ||= o
 export class Sim {
   /** g: guides from groom.js after prepare(). Without gl it moves, but draws nothing. */
   constructor(gl, g) {
-    const N = g.n * g.K, f = () => new Float32Array(N * 3); this.gl = gl; this.n = g.n; this.K = g.K; this.rest = g.pos; this.len = g.len; this.head = wake(g.head); this.body = wake(g.body); Object.assign(this, g.rig); this.x = f(); this.v = f(); this.t = f(); this.g = f(); this.off = f(); this.front = new Float32Array(N); this.midX = g.midX || 0; this.faceZ = g.faceZ ?? .07; this.loose = 0; this.cur = 0; this.fresh = true; this.calm = 0; this.pose = g.pose; if (!gl) return;
+    const N = g.n * g.K, f = () => new Float32Array(N * 3); this.gl = gl; this.n = g.n; this.K = g.K; this.rest = g.pos; this.len = g.len; this.head = wake(g.head); this.body = wake(g.body); Object.assign(this, g.rig); this.x = f(); this.v = f(); this.t = f(); this.g = f(); this.off = f(); this.front = new Float32Array(N); this.midX = g.midX || 0; this.bend = g.bend || 0; this.faceZ = g.faceZ ?? .07; this.loose = 0; this.cur = 0; this.fresh = true; this.calm = 0; this.pose = g.pose; if (!gl) return;
     this.sdf = [g.head, g.body].map(S => ({ tex: texture(gl, S.n[0], S.n[1], 'RGBA16F', S.out, { target: gl.TEXTURE_3D, depth: S.n[2], filter: 'linear' }), box: [...S.lo, 1 / S.h] })); this.tex = [0, 1].map(() => texture(gl, g.K, g.n, 'RGBA16F', toHalf(this.data), { filter: 'linear' }));
   }
   dispose() { for (const t of [...this.tex, ...this.sdf.map(s => s.tex)]) this.gl.deleteTexture(t.tex); }
@@ -47,6 +47,7 @@ export class Sim {
           const m = o + k, q = 3 * m, W = w[m] * w[m], f = 1 / (1 + h * damp + h * h * W), L = this.seg[m]; let wx = 0, wz = 0, hit = 0; if (wind) { const p = time * 1.7 + x[q] * 9 + x[q + 2] * 7, a = wind * 5 * k / K; wx = a * (sin(p) + .6 * sin(p * 2.3 + 1)); wz = a * (-.8 + sin(p * .8 + 2)); }
           const px = x[q], py = x[q + 1], pz = x[q + 2]; let u = (v[q] + h * (W * (t[q] - px) + gx + wx)) * f, y = (v[q + 1] + h * (W * (t[q + 1] - py) + gy)) * f, z = (v[q + 2] + h * (W * (t[q + 2] - pz) + gz + wz)) * f; if (this.front[m] > 0) { const sd = rest[3 * o] < this.midX ? -1 : 1, g = h * 900 * this.front[m] * max(0, sd * ((t[q] - px) * M[0] + (t[q + 1] - py) * M[1] + (t[q + 2] - pz) * M[2])) * sd; u += g * M[0]; y += g * M[1]; z += g * M[2]; } u += (vx - u) * rub; y += (vy - y) * rub; z += (vz - z) * rub; // kept from sweeping over the face; and hair rubs on hair: a point drags its neighbour along, which also keeps the chain from whipping
           let X = px + h * u, Y = py + h * y, Z = pz + h * z;
+          if (this.bend && k < 6) [X, Y, Z] = this._supple(q, X, Y, Z, this.bend * k / 2);
           for (let it = 0; it < 3; it++) {   // keep the length, then stay outside; the middle of the segment counts too
             let dx = X - ax, dy = Y - ay, dz = Z - az, l = L / (sqrt(dx * dx + dy * dy + dz * dz) + 1e-9); X = ax + dx * l; Y = ay + dy * l; Z = az + dz * l; if (it === 2) break; let push = 0;
             for (let e = 1; e >= .5; e -= .5) {
@@ -68,6 +69,11 @@ export class Sim {
       const a = x[i] - this.t[i], b = x[i + 1] - this.t[i + 1], c = x[i + 2] - this.t[i + 2]; if (a * a + b * b + c * c < 4) { D[j] += (a - D[j]) * ease; D[j + 1] += (b - D[j + 1]) * ease; D[j + 2] += (c - D[j + 2]) * ease; } else { x[i] = t[i]; x[i + 1] = t[i + 1]; x[i + 2] = t[i + 2]; v[i] = v[i + 1] = v[i + 2] = D[j] = D[j + 1] = D[j + 2] = 0; } far += abs(D[j]) + abs(D[j + 1]) + abs(D[j + 2]);
     } this.loose = far * 3 / x.length; // average distance from the groomed shape
     this.fresh = false; this.swapLeft = 1; this._upload(); if (first) this._upload();
+  }
+  /** A thick tail turns in a curve: next to the tie each piece leaves the line of the one before by no more than `bend` radians, or the tail would fold there and seem torn off. q: the point that wants to go to X, Y, Z. */
+  _supple(q, X, Y, Z, bend) {
+    const { x, t } = this, a = q - 3, b = q - 6, to = (p, i, j) => { const d = [p[i] - p[j], p[i + 1] - p[j + 1], p[i + 2] - p[j + 2]], l = Math.hypot(...d) + 1e-9; return d.map(v => v / l); }, u = to(x, a, b), r0 = to(t, a, b), r1 = to(t, q, a), w = u.map((v, e) => v + r1[e] - r0[e]), lw = Math.hypot(...w) + 1e-9, d = [X - x[a], Y - x[a + 1], Z - x[a + 2]], l = Math.hypot(...d) + 1e-9; let c = 0; for (let e = 0; e < 3; e++) c += (w[e] /= lw) * (d[e] /= l);
+    if (c >= Math.cos(bend)) return [X, Y, Z]; const s = d.map((v, e) => v - w[e] * c), ls = Math.hypot(...s) + 1e-9; return w.map((v, e) => x[a + e] + l * (v * Math.cos(bend) + s[e] / ls * sin(bend)));
   }
   _upload() { const gl = this.gl; if (!gl) return; this.cur ^= 1; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex[this.cur].tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.K, this.n, gl.RGBA, gl.HALF_FLOAT, toHalf(this.data)); }
   /** Matrices and grids the strand shader needs. */
