@@ -1,4 +1,4 @@
-# Puts the app on GitHub Pages after every change to main. There is nothing to build: the files are checked, collected and uploaded.
+# Puts the app on GitHub Pages after every change to main. There is nothing to build: the files are checked, collected, opened once in a browser and uploaded.
 # Needs Settings > Pages > Source: GitHub Actions.
 name: GitHub Pages
 
@@ -24,14 +24,28 @@ jobs:
         run: |
           find src -name '*.js' -print0 | while IFS= read -r -d '' f; do node --check --input-type=module < "$f" || { echo "::error file=$f::does not parse"; exit 1; }; done
           find assets -name '*.json' -print0 | xargs -0 -n 1 node -e 'JSON.parse(require("fs").readFileSync(process.argv[1]))'
-      - name: Collect the site
+      - name: Check that every file finds what it imports
+        run: node tools/check_src.mjs
+      - name: Get the release that is online now # its files stay for visitors who still have its page open, see tools/collect_site.sh
+        if: github.ref == 'refs/heads/main'
         run: |
-          mkdir -p _site/docs/media
-          cp -r index.html LICENSE assets css src vendor _site/
-          cp -r docs/CREDITS.md docs/licenses _site/docs/
-          mkdir -p _site/tools/blender && cp tools/blender/photohuman_import.py _site/tools/blender/ # the dialog "Save as 3D model" links to it
-          cp docs/media/*.mp4 _site/docs/media/ # GitHub does not play videos of this size, the site does
-          du -sh _site
+          old=$(curl -fsSL --max-time 30 "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" | grep -oE '<base href="v-[0-9a-f]{40}/">' | grep -oE '[0-9a-f]{40}') || true
+          if [ -n "$old" ] && git fetch -q --depth 1 origin "$old" && git worktree add -q --detach "$RUNNER_TEMP/old" "$old"; then echo "OLD=$old" >> "$GITHUB_ENV"; else echo "None found: only the new release goes online"; fi
+      - name: Collect the site
+        run: tools/collect_site.sh _site "$GITHUB_SHA" ${OLD:+"$RUNNER_TEMP/old" "$OLD"}
+      - name: Open the site and take a picture # stops the release when the page or a part of the person does not load
+        timeout-minutes: 12
+        run: |
+          npm install --no-save --no-package-lock --silent playwright@1.66.1
+          npx playwright install --with-deps --only-shell chromium
+          node tools/shot.mjs site.png '{"site":"_site","timeout":300}'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: picture
+          path: site.png
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:
