@@ -46,7 +46,7 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 
 ## Put it online
 
-`.github/workflows/pages.yml` puts the app on GitHub Pages after every change to `main`. It needs one setting, once: **Settings → Pages → Source: GitHub Actions**. Any other static host works too: copy `index.html`, `LICENSE`, `assets`, `css`, `src`, `vendor`, `docs` and `tools/blender`.
+`.github/workflows/pages.yml` puts the app on GitHub Pages after every change to `main`. It needs one setting, once: **Settings → Pages → Source: GitHub Actions**. Before that it opens the page once in a browser and stops if a part does not load; the picture is kept with the run. Each release lies in a folder of its own, next to the one before ([`tools/collect_site.sh`](tools/collect_site.sh)), so nobody gets old and new files mixed. Any other static host works too: copy `index.html`, `LICENSE`, `assets`, `css`, `src`, `vendor`, `docs` and `tools/blender`.
 
 ## People from photos
 
