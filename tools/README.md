@@ -43,6 +43,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `photo/bake_gnm.py`, `photo/convert_glr.py` | `assets/photo/*`: the parts of GNM and the face networks that run in the browser |
 | `convert_nedo.py` | `assets/cloth/nedo.bin`: the network that moves the cloth, from the file `public/nedo-48.bin` of [three-drape](https://github.com/serdarozturk/three-drape) |
 | `people/*` | `assets/people/*`: the built-in people |
+| `people/make_portraits.mjs` | nothing yet: it makes test portraits in `portrait-tests/`, to find better source pictures, see [below](#the-built-in-people) |
 | `blender/photohuman_import.py` | nothing: it is the add-on that opens people saved with "Save as 3D model" in Blender, see [`blender/README.md`](blender/README.md). The app links to it, so it is published with the site |
 | `shot.mjs` | a still of the app without a window, for tests; ends with an error when a part did not load |
 | `check_src.mjs` | nothing: it finds files in `src/` that import something that is not there |
@@ -75,6 +76,15 @@ To check a description, `bake_rooms.py <id> --look <folder>` draws it over the p
 ```bash
 python3 tools/people/bake_person.py mei tools/people/source/mei_a.npz tools/people/source/mei_front.png
 ```
+
+To try other image models for such portraits, `people/make_portraits.mjs` asks two apps on Hugging Face, MiniMax H3 Image and Ideogram 4.6, for one portrait each of an invented man like Samuel. It needs only Node 18 or newer and a Hugging Face token of yours, read from `HF_TOKEN`. The token goes to these two apps and is saved nowhere.
+
+```bash
+node tools/people/make_portraits.mjs            # both
+node tools/people/make_portraits.mjs ideogram   # only one: minimax or ideogram
+```
+
+The pictures go into `portrait-tests/` in the root of the repository, which git ignores. Each run uses a new seed; it is in the file name.
 
 The fourteen people behind the Random button (`more` in `cast.json`) came out of the app's own photo code (`src/photo/`), from portraits of people who do not exist; `people/more.py` turns its result into `assets/people/<id>/`, and their hair, build and clothes were set by hand. Seven of them have small stains, scars and strokes taken out of their skin pictures by `people/clean.py <in> <out> [ids]`, at places written down in it (already done, never twice).
 
