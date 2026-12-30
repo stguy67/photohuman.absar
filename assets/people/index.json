@@ -40,9 +40,12 @@
     "height": 0.4
    },
    "lashes": {
-    "length": 0.97,
-    "density": 0.99,
-    "thickness": 0.91
+    "density": 0.84,
+    "length": 0.68,
+    "thickness": 0.72,
+    "curl": -0.99,
+    "clump": 0,
+    "lower": 0.55
    },
    "eyes": {
     "color": "darkbrown"
@@ -66,7 +69,7 @@
     "height": -0.302,
     "weight": -0.48,
     "muscle": -0.04,
-    "figure": -1.0,
+    "figure": -1,
     "shoulders": -0.08,
     "chest": 0.14,
     "waist": 0.16,
@@ -165,8 +168,8 @@
    "hair": {
     "style": "medium",
     "length": 1.1,
-    "volume": 0.05,
-    "curl": 0.2,
+    "volume": 0.12,
+    "curl": 0.08,
     "frizz": 0.1,
     "part": 0,
     "ears": 1,
@@ -194,9 +197,12 @@
     "height": 0.02
    },
    "lashes": {
-    "length": 0.74,
-    "density": 0.59,
-    "thickness": 0.74
+    "density": 0.85,
+    "length": 0.98,
+    "thickness": 1.1,
+    "curl": 0.5,
+    "clump": 0.95,
+    "lower": 1.28
    },
    "eyes": {
     "color": "#4a5459"
@@ -219,7 +225,7 @@
     "height": 0.16,
     "weight": -0.31,
     "muscle": -0.04,
-    "figure": -1.0,
+    "figure": -1,
     "bust": 0.15,
     "shoulders": 0.11,
     "chest": -0.06,

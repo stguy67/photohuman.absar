@@ -91,7 +91,7 @@ The fourteen people behind the Random button (`more` in `cast.json`) came out of
 
 Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. `far` and `pitch` there say how far away the camera of the photo was and how far the head looks down past it, as with anybody made from a photo ([docs/PHOTO.md](../docs/PHOTO.md)).
 
-**Mei and Ingrid** came out of the photo code as well, from `people/references/mei.jpg` and `ingrid.jpg`: `python3 tools/people/more.py <folder> mei=mei ingrid=ingrid`. Their hair, lips, build and clothes were then set by hand in `cast.json`, starting from what the photo code had read. `people/touch.py <in> <out>` then drew the dark line between their lips and gave Ingrid's brows their red (already done, never twice). The older faces of the two are still in `people/source/`.
+**Mei and Ingrid** came out of the photo code as well, from `people/references/mei.jpg` and `ingrid.jpg`: `python3 tools/people/more.py <folder> mei=mei ingrid=ingrid`. Their hair, lips, build and clothes were then set by hand in `cast.json`, starting from what the photo code had read. `people/touch.py <in> <out>` then gave Ingrid's brows their red (already done, never twice). The older faces of the two are still in `people/source/`.
 
 Three faces were touched up afterwards, among them the Ingrid of before: `people/retouch.py <in> <out>` (Samuel, Tomas, Ingrid), then `people/relax.py <in> <out>` (Samuel, Tomas; `WHO=tomas` for one of them). Both take a folder of people and a folder for the result. Run them once on a fresh bake, never twice; without names, `retouch.py` does all three, so add the id of the face you baked again (`retouch.py <in> <out> tomas`). `people/thumbs.mjs` makes the little portraits and comes last.
 
