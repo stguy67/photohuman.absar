@@ -85,11 +85,15 @@ node tools/people/make_portraits.mjs
 
 The picture goes into `portrait-tests/` in the root of the repository, which git ignores. Each run uses a new seed; it is in the file name.
 
-`people/references/` holds eight portraits made with the same app, and each of these people from four sides, as better starting pictures for the people in the app, with their prompts and seeds. They are not used yet, see the [note beside them](people/references/README.md).
+`people/references/` holds eight portraits made with the same app, and each of these people from four sides, as better starting pictures for the people in the app, with their prompts and seeds. Mei and Ingrid are made from two of them, see the [note beside them](people/references/README.md).
 
 The fourteen people behind the Random button (`more` in `cast.json`) came out of the app's own photo code (`src/photo/`), from portraits of people who do not exist; `people/more.py` turns its result into `assets/people/<id>/`, and their hair, build and clothes were set by hand. Seven of them have small stains, scars and strokes taken out of their skin pictures by `people/clean.py <in> <out> [ids]`, at places written down in it (already done, never twice).
 
-Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. Three faces were touched up afterwards: `people/retouch.py <in> <out>` (Samuel, Tomas, Ingrid), then `people/relax.py <in> <out>` (Samuel, Tomas; `WHO=tomas` for one of them). Both take a folder of people and a folder for the result. Run them once on a fresh bake, never twice; without names, `retouch.py` does all three, so add the id of the face you baked again (`retouch.py <in> <out> tomas`). `people/thumbs.mjs` makes the little portraits and comes last.
+Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. `far` and `pitch` there say how far away the camera of the photo was and how far the head looks down past it, as with anybody made from a photo ([docs/PHOTO.md](../docs/PHOTO.md)).
+
+**Mei and Ingrid** came out of the photo code as well, from `people/references/mei.jpg` and `ingrid.jpg`: `python3 tools/people/more.py <folder> mei=mei ingrid=ingrid`. Their hair, lips, build and clothes were then set by hand in `cast.json`, starting from what the photo code had read. `people/touch.py <in> <out>` then gave Ingrid's brows their red (already done, never twice). The older faces of the two are still in `people/source/`.
+
+Three faces were touched up afterwards, among them the Ingrid of before: `people/retouch.py <in> <out>` (Samuel, Tomas, Ingrid), then `people/relax.py <in> <out>` (Samuel, Tomas; `WHO=tomas` for one of them). Both take a folder of people and a folder for the result. Run them once on a fresh bake, never twice; without names, `retouch.py` does all three, so add the id of the face you baked again (`retouch.py <in> <out> tomas`). `people/thumbs.mjs` makes the little portraits and comes last.
 
 `people/retouch.py --mend <in> <out> [ids]` is a second, separate job and already done: it took leftovers of brows, lashes, stubble and shadows out of the present pictures, at places written down in `mend()`. A fresh bake has few of them, so look before you use any of it there; keep the pictures of before, because a second run on finished ones changes them again.
 
