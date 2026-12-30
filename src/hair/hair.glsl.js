@@ -20,12 +20,13 @@ float lobe(float b,float x){return exp(-.5*x*x/(b*b))/(2.5066283*b);}
 float fres(float c){return .0465+.9535*pow5(1.-c);}
 /* the surface reflection of fibre() alone */
 float gloss(vec3 T,vec3 V,vec3 L,float b){float sl=-dot(T,L),sv=-dot(T,V);vec3 Lp=L+sl*T,Vp=V+sv*T;float ch=sqrt(saturate(.5+.5*dot(Lp,Vp)/sqrt(dot(Lp,Lp)*dot(Vp,Vp)+1e-5))),sh=-.1398*(.9975*ch*sqrt(max(0.,1.-sv*sv))-.0699*sv);return lobe(b*1.41421*max(ch,.35),sl+sv-sh)*.25*ch*fres(sqrt(saturate(.5+.5*dot(V,L))));}
+float thick=1.; /* how many hairs light from behind goes through on its way: loose ends lit from behind are a few hairs deep, and as single hairs even copper would glow white */
 vec3 fibre(vec3 T,vec3 V,vec3 L,vec3 sa,float b,float shine,float through){
  float sl=-dot(T,L),sv=-dot(T,V);vec3 Lp=L+sl*T,Vp=V+sv*T;float cp=dot(Lp,Vp)/sqrt(dot(Lp,Lp)*dot(Vp,Vp)+1e-5),ch=sqrt(saturate(.5+.5*cp)),cd=max(cos(.5*abs(asin(clamp(sv,-.999,.999))-asin(clamp(sl,-.999,.999)))),.2),x=sl+sv;
  const float tilt=.035;float ca=.9975,sa0=-.0699;float sh=2.*sa0*(ca*ch*sqrt(max(0.,1.-sv*sv))+sa0*sv);
- float r=lobe(b*1.41421*max(ch,.35),x-sh)*.25*ch*fres(sqrt(saturate(.5+.5*dot(V,L))))*shine;
+ float r=lobe(b*1.41421*max(ch,.35),x-sh)*.25*ch*fres(sqrt(saturate(.5+.5*dot(V,L))))*shine*(1.-.85*smoothstep(.6,.95,abs(sv))*smoothstep(.1,-.5,dot(V,L))); /* a hair that points at the eye with the light behind it: its neighbours stand in the way */
  float ip=1./(1.19/cd+.36*cd),h=ch*(1.+ip*(.6-.8*cp)),f=fres(cd*sqrt(saturate(1.-h*h)));
- vec3 tt=exp(-sa*2.*sqrt(max(0.,1.-sq(h*ip)))/cd)*(lobe(b*.6,x-tilt)*exp(-3.65*cp-3.98)*sq(1.-f)*through);
+ vec3 tt=exp(-sa*thick*2.*sqrt(max(0.,1.-sq(h*ip)))/cd)*(lobe(b*.6,x-tilt)*exp(-3.65*cp-3.98)*sq(1.-f)*through);
  float f2=fres(cd*.5);vec3 trt=exp(-sa*3.4/cd)*(lobe(b*2.,x-4.*tilt)*exp(17.*cp-16.78)*sq(1.-f2)*f2*shine);
  return vec3(r)+tt+trt;}
 /* light blocked by the body: a few taps are enough because every strand point gets its own pattern */
@@ -63,7 +64,7 @@ void main(){
  oP=vec4(P,hw);oD=vec4(P-Pq,0);
  /* pigment */
  float gz=uPig.z,apart=kind==0?mix(1.,full,smoothstep(.05,.15,B.x)*(1.-smoothstep(.3,.6,gz))):1.,gd=mix(1.15,1.5,apart)*sqrt(gz*(1.-gz)*many),ga=mix(min(1.,gz+gd),1.,many*apart),gl=mix(max(0.,gz-gd),0.,many*apart),gs=(gz-gl)/max(ga-gl,1e-4),gw=min(.03+.15*(1.-many),.6*min(gs,1.-gs)+.01),white=mix(ga,gl,smoothstep(gs-gw,gs+gw,B.w+(vnoise(vec3(float(k)*.45+r1*70.,r2*50.,.5))-.5)*(1.-many)*mix(.7,.3,apart)*min(1.,gs*mix(10.,3.,apart))))*step(.0005,gz); /* one strand that stands for several is a blend of them: more often a little grey, less often white. In long hair with some grey it also changes on its way, as one or another of them lies on top; otherwise a few white lines run from the crown to the shoulders like chalk */
- float r4=float(A.z>>24)/255.,sun=kind==0?smoothstep(.10,.32,B.x)*s:0.,vary=exp((r4-.5)*uPig.w*2.6-sun*.55);vec3 clear=vec3(.0108,.0114,.0132)*(.55+r2),sa=uPig.x*vec3(.419,.697,1.37)*vary+uPig.y*vec3(.187,.4,1.05)*mix(1.,vary,.5)+clear;
+ thick=kind==0?mix(3.,1.,smoothstep(0.,.5,uPig.z)):1.;float r4=float(A.z>>24)/255.,sun=kind==0?smoothstep(.10,.32,B.x)*s:0.,vary=exp((r4-.5)*uPig.w*2.6-sun*.55);vec3 clear=vec3(.0108,.0114,.0132)*(.55+r2),sa=uPig.x*vec3(.419,.697,1.37)*vary+uPig.y*vec3(.187,.4,1.05)*mix(1.,vary,.5)+clear;
  vec3 sd=sa,sw=clear,si=sa;if(white>0.){vec3 m=mix(exp(-sqrt(sa)*5.89),exp(-sqrt(clear)*5.89),white);m=log(max(m,vec3(1e-6)))/5.89;sa=m*m;si=-log(mix(exp(-sd*1.7),exp(-sw*1.7),white))/1.7;} /* mix what you see, not the pigment: thinned-out pigment would turn ginger. si: the same for light from behind, or a dark strand with a tenth of white hairs would let it through like glass */
  vec3 dy=uDye.rgb*mix(1.,vary,.5);float dw=uDye.a*mix(1.,.8,white);sa=mix(sa,dy,dw);si=mix(si,dy,dw);vec3 C=exp(-sqrt(sa)*5.89);
  /* colour of the hair around this strand: white hairs among dark ones do not glow like a white head of hair */
@@ -73,19 +74,19 @@ void main(){
  vec3 u=(uHairM*vec4(F,1.)).xyz;mat3 HM=mat3(uHairM);bool vol=uHair.z>.5&&kind!=4;float nz=uFlags.x>.5?fract(r3+uTime.w*.618034):r3;float open=1.;if(vol){vec3 q=clamp(u,0.,1.);open=all(equal(q,u))?.045+.955*textureLod(tVol,u,0.).g:1.;open=mix(open,max(open,.55),away*.8);}
  vec3 Nf=V-T*dot(T,V);Nf/=length(Nf)+1e-4;vec3 No=Ns;if(uSimOn.x>.5){vec3 q=P-(uHeadM*vec4(0.,1.6,.0,1.)).xyz;q.y*=.25;No=normalize(mix(Ns,q/(length(q)+1e-4),smoothstep(.05,.4,s)));}No=normalize(No+T*.35+vec3(0,.12,0));
  float alone=mix(1.,.36+.64*share,white); /* a white hair between dark ones gets no light from its neighbours */
- float leak=.35+1.3*vnoise(F*uLeak.x+r1*uLeak.y);open=pow(open,.55+.9*leak*.5);float rough=uLook.x*mix(.9,1.12,r2),bb=sq(rough),root=mix(uLook.z,1.,smoothstep(0.,.3,s));
+ if(kind==4)open=.5; float leak=.35+1.3*vnoise(F*uLeak.x+r1*uLeak.y);open=pow(open,.55+.9*leak*.5);float rough=uLook.x*mix(.9,1.12,r2),bb=sq(rough),root=mix(uLook.z,1.,smoothstep(0.,.3,s));
  /* light that has gone through other hairs keeps the hair's colour: grows with depth, dies quickly in dark hair */
  vec3 af=mix(vec3(.30),vec3(.93),pow(Ca,vec3(.32)));vec3 col=vec3(0);
  /* the volume is too coarse for the uppermost hairs of a tight layer: it lets them stand in the shade of their own neighbours */
  float sleek=uSleek>0.?uSleek*(1.-smoothstep(uMore.w-.05,uMore.w+.05,s))*smoothstep(.01,.12,s):0.,cv=crev(t);
  for(int i=0;i<lightCount();i++){
-  vec3 L=uLDir[i].xyz;float sh=bodyShadow(i,P,Ns,nz);if(kind>=3){float e=dot(Ns,L);sh*=kind==4?1.:smoothstep(-.6,.1,e);}if(sh<=0.)continue;
+  vec3 L=uLDir[i].xyz;float sh=bodyShadow(i,P,Ns,nz);if(kind>=3){float e=dot(Ns,L);sh*=kind==4?smoothstep(-.25,.35,e):smoothstep(-.6,.1,e);}if(sh<=0.)continue;
   float tau=vol?hairTau(u,HM*L,nz)*leak*(1.-.65*away):kind==4&&uHair.z>.5?hairTau(u,HM*L,nz)*1.5:0.;vec3 Td=vec3(exp(-tau)),Tf=exp(-tau*(1.-af));
   float kd=sqrt(max(0.,1.-sq(dot(T,L)))),wr=saturate((dot(Nf,L)+1.)*.25)*2.;vec3 ms=C*mix(wr*.8,kd,.4)/PI*uLook.w*alone;
   vec3 S=fibre(T,V,L,si,bb+uLDir[i].w*.3,uLook.y,.6)*(Td+.3*(Tf-Td))+ms*Tf*mix(1.,.75,exp(-tau));if(sleek>0.)S+=gloss(T,V,L,bb+uLDir[i].w*.3)*uLook.y*sleek*max(0.,exp(-.8*max(0.,tau-1.3))-exp(-tau));col+=uLCol[i].rgb*sh*S;}
  if(uFlags.x<.5){ /* sky without the extracted key lights, as wide lobes */
   vec3 Na=normalize(mix(Nf,No,.55)),E=envDiffuse(Na),Er=envDiffuse(normalize(Nf-T*.25)),Eb=envDiffuse(-V);vec3 oc=pow(vec3(open),mix(vec3(1.1),vec3(.75),pow(Ca,vec3(.4))));
-  col+=C*E*oc*uLook.w*1.05*alone+Er*(open*(.032*uLook.y+.035*exp(-si*3.4))+.010*uLook.y*sleek*sqrt(open)*cv)+Eb*exp(-si*1.7)*.16*open*open;}
+  col+=C*E*oc*uLook.w*1.05*alone+Er*(open*(.032*uLook.y+.035*exp(-si*3.4))+.010*uLook.y*sleek*sqrt(open)*cv)+Eb*exp(-si*1.7*thick)*.16*open*open;}
  /* gaps between locks are dark, crests catch the light. Between white hairs the furrows of combed hair are lit through them, or silver hair looks striped */
  col*=root*pow(vec3(mix(cv,1.,away*.7)),mix(vec3(1.15),vec3(.95),pow(Ca,vec3(.5)))*(1.-.5*sleek*share));oC=vec4(max(col,0.),a*smoothstep(0.,.04,uLod.z));
  if(any(isnan(oC))||any(isnan(oP))){oP=vec4(0);oC=vec4(0);}

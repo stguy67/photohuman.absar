@@ -22,7 +22,7 @@ export const DEFAULTS = {
   hair: { style: 'short', length: 1, volume: .5, curl: .5, frizz: .5, clump: .5, part: 0, ears: 0, tie: 0, hairline: .4, temples: 0, corners: 0, peak: 0, sweep: 0, fade: .5, blend: .5, clip: 0, density: 1, thinning: 0, melanin: .93, redness: .15, grey: 0, variation: .4, dye: '#7a2b4f', dyeAmount: 0, roots: .25, shine: .5, roughness: .5, wind: 0 },
   brows: { density: 1, thickness: .75, length: 1, height: 0, arch: 0, shade: 0, grey: 0 },
   beard: { style: 'none', length: 1, density: 1, curl: .5, frizz: .5, volume: .5, clump: .5, shade: 0, redness: .25, grey: 0, patchy: 0, ...Object.fromEntries([...SHAPE.map(k => [k, 0]), ...ZONED.map(k => [k, null])]), tuftGrey: null, map: null /* where it grows in the photo, see beardmap.js */ },
-  lashes: { length: 1, density: 1, curl: .5, thickness: 1 }, fuzz: .5,
+  lashes: { length: 1, density: 1, curl: .5, thickness: 1, clump: 0, lower: 1 }, fuzz: .5,
 };
 /** What the groom needs from the settings; a changed string means that layer has to grow again. */
 export const shapeOf = {
@@ -31,7 +31,7 @@ export const shapeOf = {
     const d = own(b, 'Density'), l = own(b, 'Length'), g = own(b, 'Grey'); if (any([...d, ...l])) o.zones = { density: d.map(x => clamp(+(x ?? 1), 0, 2)), length: l.map(x => clamp(+(x ?? 1), .1, 2.5)) }; if (any(g)) { o.greys = g.map(x => clamp(+(x ?? 0), -1, 1)); if (b.tuftGrey != null) o.greys.push(clamp(+b.tuftGrey, -1, 1)); }
     const a = SHAPE.map(k => clamp(+b[k] || 0, -1, 1)); if (a.some(Boolean)) o.adjust = a; if (typeof b.map === 'string' && b.map.startsWith(o.style + ':')) o.map = b.map; return o; },
   brows: P => { const b = P.brows; return { density: clamp(+b.density, 0, 1.6), thickness: clamp(+b.thickness * 1.35, .2, 1.8), length: clamp(+b.length, .4, 1.6), height: +b.height, arch: clamp(+b.arch || 0, -1, 1) }; },
-  lashes: P => { const l = P.lashes; return { length: clamp(+l.length, 0, 1.6), density: clamp(+l.density, 0, 1.6), curl: +l.curl, thickness: clamp(+l.thickness, .4, 1.8) }; },
+  lashes: P => { const l = P.lashes; return { length: clamp(+l.length, 0, 1.6), density: clamp(+l.density, 0, 1.6), curl: clamp(+l.curl, -1, 1), thickness: clamp(+l.thickness, .4, 1.8), clump: clamp(+l.clump), lower: clamp(+l.lower, 0, 1.6) }; },
   fuzz: P => ({ amount: +(P.fuzz?.amount ?? P.fuzz) > .01 ? 1 : 0 }),
 };
 const melanin = m => 5.2 * pow(clamp(m), 3.3); // slider -> pigment: 0 platinum, .35 blond, .6 brown, .8 dark brown, 1 black
@@ -52,7 +52,7 @@ function underColor(P, kind) {
 /** Shading and level-of-detail numbers for one layer. want: strand width in pixels to aim for, minf: least share of strands drawn. params.strands 2 (ui/quality.js) draws up to twice as many, half as wide: softer hair without wiry single strands. */
 export function lookOf(P, L) {
   const h = P.hair, k = L.kind, st = k === 0 && SCALP[scalpStyle(h.style)], curly = st && st.adv < .8, n = k < 2 ? P.strands || 1 : 1;
-  return { want: [st?.plait ? 1.1 : curly ? .48 : .5, .42, .42, .7, .2][k] / n, minf: [curly && st.K < 24 ? .3 : .24, .22, .5, .75, .3][k] * n, look: [[.26 + .22 * h.roughness, .5, .42, .34, .4][k], [(.35 + 1.3 * h.shine) * (st?.plait ? 1.5 : 1), .9, .7, .6, 1.2][k], k === 0 ? 1 - .5 * h.roots : k === 1 ? .85 : 1, 1], leak: [[430, 520, 700, 1, 1][k], [1.2, 1.2, 2, 0, 0][k]] };
+  return { want: [st?.plait ? 1.1 : curly ? .48 : .5, .42, .42, .7, .2][k] / n, minf: [curly && st.K < 24 ? .3 : .24, .22, .5, .75, .3][k] * n, look: [[.26 + .22 * h.roughness, .5, .42, .34, .6][k], [(.35 + 1.3 * h.shine) * (st?.plait ? 1.5 : 1), .9, .7, .6, .5][k], k === 0 ? 1 - .5 * h.roots : k === 1 ? .85 : 1, 1], leak: [[430, 520, 700, 1, 1][k], [1.2, 1.2, 2, 0, 0][k]] };
 }
 export async function create(engine) {
   engine.addDefaults(structuredClone(DEFAULTS)); const h = new Hair(engine); await h.start(); return h;
@@ -175,6 +175,6 @@ function controls(engine) {
     { tab: T, group: 'Color', key: 'hair.melanin', label: 'Darkness', type: 'range', min: 0, max: 1, step: .01, hint: 'Platinum to black' }, r('Color', 'hair.redness', 'Red', 0, 1), r('Color', 'hair.grey', 'Gray', 0, 1), r('Color', 'hair.variation', 'Strand variation', 0, 1), r('Color', 'hair.roots', 'Dark roots', 0, 1), r('Color', 'hair.shine', 'Shine', 0, 1), { tab: T, group: 'Color', key: 'hair.dye', label: 'Dye', type: 'color' }, r('Color', 'hair.dyeAmount', 'Dye strength', 0, 1),
     { tab: T, group: 'Beard', key: 'beard.style', label: 'Beard', type: 'choice', options: opt(BEARD) }, r('Beard', 'beard.length', 'Length', .4, 2), r('Beard', 'beard.density', 'Thickness', .2, 1.5), r('Beard', 'beard.moustacheHeight', 'Mustache height', -1, 1, .01, 'How close to the nose it starts'), r('Beard', 'beard.moustacheWidth', 'Mustache width', -1, 1, .01, 'How far it goes past the corners of the mouth'), r('Beard', 'beard.moustacheFullness', 'Mustache fullness', -1, 1), r('Beard', 'beard.tuft', 'Under the lip', -1, 1, .01, 'The tuft below the lower lip'), r('Beard', 'beard.cheekLine', 'Cheek line', -1, 1, .01, 'How far up the cheeks it grows'), r('Beard', 'beard.patchy', 'Patchy', 0, 1), r('Beard', 'beard.curl', 'Curl', 0, 1), r('Beard', 'beard.grey', 'Gray', 0, 1), r('Beard', 'beard.shade', 'Lighter or darker', -1, 1), r('Beard', 'beard.redness', 'Red', 0, 1),
     r('Brows', 'brows.thickness', 'Brow height', .2, 1), r('Brows', 'brows.density', 'Brow thickness', 0, 1.5), r('Brows', 'brows.height', 'Brow position', -1, 1), r('Brows', 'brows.arch', 'Brow arch', -1, 1), r('Brows', 'brows.shade', 'Lighter or darker', -1, 1), r('Brows', 'brows.grey', 'Gray', 0, 1),
-    r('Lashes and down', 'lashes.length', 'Lash length', 0, 1.5), r('Lashes and down', 'lashes.density', 'Lash thickness', 0, 1.5), r('Lashes and down', 'lashes.curl', 'Lash curl', 0, 1), r('Lashes and down', 'fuzz', 'Fine facial hair', 0, 1),
+    r('Lashes and down', 'lashes.length', 'Lash length', 0, 1.5), r('Lashes and down', 'lashes.density', 'Lash thickness', 0, 1.5), r('Lashes and down', 'lashes.curl', 'Lash curl', -1, 1), r('Lashes and down', 'lashes.clump', 'Lash clusters', 0, 1), r('Lashes and down', 'lashes.lower', 'Lower lashes', 0, 1.5), r('Lashes and down', 'fuzz', 'Fine facial hair', 0, 1),
   ];
 }
