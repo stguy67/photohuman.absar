@@ -19,6 +19,7 @@ export const MUSCLES = [
 const UPDOWN = [30 * DEG, 25 * DEG, 34 * DEG];                        // eye turn that makes eyes_look_down / up / sideways reach 1
 const LIDS = [1.35, .3];                                                // what the upper lid needs on top of eyes_look_up and eyes_look_down (at UPDOWN) to stay where it is on the iris
 const KAPPA = 3 * DEG;                                                  // people see with a spot beside the middle of the retina, so the pupils of somebody who looks at you point a little outwards (about 5 degrees each); aimed straight at the viewer they look cross-eyed
+const LEVEL = 3.2 * DEG, HOLD = [-3 * DEG, 6 * DEG]; // `pitch` of a photo that looks like the view the app opens with (camera 1.5 degrees above the eyes, which the head follows a little; the pitch is counted from the middle of all points, 2.4 lower), and how far up and down a photo may bow the head: beyond that it was the camera that stood high or low
 const EYE = .2, UPMAX = 15.5 * DEG, OUT = [60 * DEG, 48 * DEG], BACK = [54 * DEG, 42 * DEG]; // share of a look up or down the eyes keep (radians), how far they turn up, and where the person gives up following the viewer and starts again [sideways, up or down]
 const soft = (x, m) => Math.abs(x) < m * .7 ? x : Math.sign(x) * m * (.7 + .3 * Math.tanh((Math.abs(x) / m - .7) / .3));
 const turn = (y, p) => { const a = y / 2, b = p / 2, w = Math.cos(a) * Math.cos(b), x = Math.cos(a) * Math.sin(b), Y = Math.sin(a) * Math.cos(b), z = -Math.sin(a) * Math.sin(b), s = Math.hypot(x, Y, z), k = s < 1e-6 ? 2 : 2 * Math.atan2(s, w) / s; return [x * k, Y * k, z * k]; }; // yaw after pitch, as axis-angle
@@ -69,7 +70,8 @@ export class Acting {
   _quit() { this.run++; this.playing = null; this.talk.stop(); this.video.stop(); if (this.clip) { this.clip = null; this.clipEnd?.(); this.clipEnd = null; } }
   stop() { this._quit(); this.playing = null; this.report({ state: 'idle', text: '' }); }
   /** A new person gets a fitting voice, unless the visitor has chosen one, and does not go on with what the last one was saying. */
-  setPerson(p) { if (!p || p.id === this.who?.id) return; if (this.who && this.playing !== 'video' && /^(loading|speaking)$/.test(this._status.state)) this.stop(); this.who = p; this.blinker.wake(); this.fitVoice(); }
+  // Everybody holds the head a little differently. In a photo of somebody made from one (`pitch`, degrees the head looks down past the camera) it is bowed by as much as it takes to look the same in the view the app opens with: from further below, the jaw looks wider and heavier and the forehead lower.
+  setPerson(p) { if (!p || p.id === this.who?.id) return; if (this.who && this.playing !== 'video' && /^(loading|speaking)$/.test(this._status.state)) this.stop(); this.who = p; this.bow = p.pitch == null ? 0 : clamp(p.pitch * DEG - LEVEL, ...HOLD); this.blinker.wake(); this.fitVoice(); }
   /** Also called each frame: the voice of somebody from a photo follows the body's figure setting. */
   fitVoice() { const a = this.engine.params.acting, v = suits(this.who, this.h.sliders.body.figure || 0); if (v === this.given) return; if (a.voice !== (this.given || VOICES[0].id)) this.chosen = a.voice; /* by the visitor: it stays, even if it is the usual one of somebody in between */ if (a.voice !== this.chosen) { a.voice = v; this.chosen = null; } this.given = v; }
   /** Holds still, sound included, while a photo is rendered or the page is hidden. why: goes on when the last reason has gone. */
@@ -114,7 +116,7 @@ export class Acting {
     if (mode === 'viewer' && !this.gone && B.swing) { G.carry(B.swing); this.follow[0].x -= .75 * B.swing; } /* trunk turns, eyes and head stay on the viewer */ const lim = this.gone ? BACK : OUT; this.gone = Math.abs(toCam[0]) > lim[0] || Math.abs(toCam[1]) > lim[1]; if (this.gone && mode === 'viewer') mode = 'ahead'; const base = mode === 'viewer' ? toCam : [0, 0]; // out of comfortable reach: one glance and they look ahead instead
     G.dist = Math.hypot(cam[0], cam[1] - eyeMid[1], cam[2] - eyeMid[2]); const past = (x, d) => Math.sign(x) * Math.max(0, Math.abs(x) - d); // the head does most of the turning, so the eyes stay near their middle
     const fy = spring(this.follow[0], soft(past(base[0], .03) * .75, .55) + (G.away ? .22 * G.off[0] : 0), 5, 1, d1st), fp = spring(this.follow[1], base[1] - EYE * Math.tanh(.55 * base[1] / EYE) + (G.away ? .15 * G.off[1] : 0), 5, 1, d1st); const fol = (1 - still * .8) * (1 - vw);
-    nod = soft(nod + fp * fol + M[0], .62); yaw = soft(yaw + fy * fol + M[1], 1.05); roll = soft(roll + M[2], .55);
+    nod = soft(nod + fp * fol + M[0] + (this.bow || 0) * (1 - vw), .62); yaw = soft(yaw + fy * fol + M[1], 1.05); roll = soft(roll + M[2], .55);
     const hs = this.hs; for (let i = 0; i < 3; i++) hs[i] = [nod, yaw, roll][i]; const lk = this.mLean, p = H.pose, I = H.jointIndex, put = (j, x, y, z) => { const o = I[j] * 3; p[o] = x; p[o + 1] = y; p[o + 2] = z; }, bodySway = calm;
     H.fingers[0] = .15 * calm * drift(t, .13, 71); H.fingers[1] = .15 * calm * drift(t, .11, 72);
     const tw3 = B.get('twist') / 3, bow = B.get('bow'), side = B.get('side'), hip = [.0035 * bodySway * drift(t, .11, 41), .006 * bodySway * drift(t, .07, 42) , .004 * bodySway * drift(t, .09, 43) - side]; put('hips', ...hip);
