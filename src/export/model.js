@@ -5,6 +5,7 @@ import { Baker } from './bake.js';
 import { Reader, surfaces, compact, rebuilt, arrange, unwrap, attribute } from './surface.js';
 import { shapes, skeleton, pack } from './rig.js';
 import { loadFingers, addFingers, raise, sleeves, inside } from './stance.js';
+import { fuller, finer } from './hands.js';
 import { grow, sheet, follows, roots, SHEET } from './cards.js';
 import { addScene, backdrop } from './blender.js';
 const { min, max, abs, hypot, round, PI } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), LIT = 'o.diffuse*o.albedo+o.specular', GAP = 5;
@@ -80,7 +81,7 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048, scene 
       for (const p of prims) { let P, N; if (p.hair) P = p.hair.shape(); else { let r = seen.get(p.s); if (!r) seen.set(p.s, r = reader.read(p.s)); P = p.take(r.P, 3, p.from); if (!p.still) N = p.take(r.N, 3, p.from); /* teeth and tongue sit in the dark: their turning light is not worth a megabyte */ } p.targets.push(moved(p, P, N, p.hair ? 5e-4 : N ? 2.5e-5 : 1e-4)); } await rest(.72 + .24 * (t + 1) / list.length);
     }
     meshes.unshift({ name: 'Face', prims, targets: list.map(s => s.name) }); stand(base); await rest(.97);
-    const all = meshes.flatMap(m => m.prims), nude = meshes.find(m => m.name === 'Skin'); for (const p of all) { for (const k of ['P', 'N']) p[k] = p[k].slice(); } if (nude) inside(bones, nude.prims[0], all.filter(p => p.top)); all.forEach(raise(bones));
+    const all = meshes.flatMap(m => m.prims), nude = meshes.find(m => m.name === 'Skin'); for (const p of all) { for (const k of ['P', 'N']) p[k] = p[k].slice(); } if (nude) inside(bones, nude.prims[0], all.filter(p => p.top)); all.forEach(raise(bones)); if (nude && share) { const p = nude.prims[0]; fuller(bones, p); Object.assign(p, finer(bones, p)); }
     const low = write(G, engine, meshes, bones, list, licence); if (scene) await addScene(engine, G, low, scene, behind, rest); const blob = G.blob(); onProgress(1); return blob;
   } finally {
     H.expr.set(keep.expr); H.pose.set(keep.pose); H.root = keep.root; H.fingers.set(keep.fingers); engine.photo = false; if (dress) { dress.still = false; dress.cover(); } if (rings) rings.jolt = true; if (!gl.isContextLost()) { reader.dispose(); baker.dispose(); H.update(); eyes?.update?.(engine, 0); H.update(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); } engine.reset = true; engine.prevVP = null;

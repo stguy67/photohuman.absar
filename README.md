@@ -60,7 +60,7 @@ Good to know before you put somebody into a game:
 
 - There is no skin under the clothes. Taking them off, or putting on others, shows holes.
 - The person stands in a T-pose: arms straight out, palms down. There are no animations.
-- Somebody with a lot of hair has up to 420,000 triangles, most of them in the hair.
+- Somebody with a lot of hair has up to 450,000 triangles, most of them in the hair.
 - The eyeballs turn by the joints `LeftEye` and `RightEye`. The `eyeLook` shapes move only the lids, so face capture has to turn the joints as well.
 - Hair is made of strips and simpler than in the app, clothes follow the skeleton without swinging, and skin loses its inner glow.
 - For Blender there is a small [add-on](tools/blender/README.md), linked in the dialog. It brings back the glow of the skin and the wet eyes. With the switch "Every hair, light and camera" it also shows every single hair, in the light of the place.

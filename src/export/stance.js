@@ -3,7 +3,7 @@
 import { fetchBytes } from '../core/human.js';
 import { smooth } from '../core/math.js';
 import { boneName, pack } from './rig.js';
-const { sin, cos, max, PI } = Math, FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'], SPREAD = { index: 3, middle: 0, ring: -3, pinky: -8 } /* degrees away from the middle finger */, LIFT = 8.5; // degrees that a collarbone rises with the arm; the neutral stance lowered it by as much (CLAV in tools/bodykit.py)
+const { sin, cos, max, min, PI } = Math, OUT = [[42, 14], [30, 8]] /* the thumb of a flat hand: degrees in front of the fingers and below them, up to its middle joint and from there on */, FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'], SPREAD = { index: 3, middle: 0, ring: -3, pinky: -8 } /* degrees away from the middle finger */, LIFT = 8.5; // degrees that a collarbone rises with the arm; the neutral stance lowered it by as much (CLAV in tools/bodykit.py)
 
 /** Finger joints and which part of the hand each of them moves, from assets/fingers.bin (made by tools/finger_joints.py). */
 export async function loadFingers(base) {
@@ -36,8 +36,10 @@ export function raise(bones) {
     put(S, about([0, 0, 1], x * LIFT * PI / 180)); put(A, aim(R[S], A, E)); let fore = aim(R[A], E, D), hand = knuckle < 0 ? fore : aim(fore, D, knuckle);
     if (knuckle >= 0) { const w = turn(hand, sub(was[n('hand_pinky_1')], was[n('hand_index_1')])), roll = Math.atan2(w[1], -w[2]) * x; /* palms down: the knuckles lie level, with the index finger in front */ hand = times(about(out, roll), hand); fore = times(about(out, roll / 2), fore); } put(E, fore); put(D, hand);
     for (const f in SPREAD) { const j = n(`hand_${f}_1`); if (j < 0) continue; const a = SPREAD[f] * PI / 180, d = [x * cos(a), 0, sin(a)]; let m = hand; for (let k = 0; k < 3; k++) { m = times(swing(turn(m, unit(sub(k < 2 ? was[j + k + 1] : bones[j + 2].tip, was[j + k]))), d), m); put(j + k, m); } }
+    const t = n('hand_thumb_1'); if (t >= 0) { let m = hand; for (let k = 0; k < 3; k++) { const [a, b] = OUT[min(k, 1)].map(v => v * PI / 180); m = times(swing(turn(m, unit(sub(k < 2 ? was[t + k + 1] : bones[t + 2].tip, was[t + k]))), [x * cos(a) * cos(b), -sin(b), sin(a) * cos(b)]), m); put(t + k, m); } }
   }
   bones.forEach((b, j) => { if (b.parent < 0) return; if (!set[j]) { R[j] = R[b.parent]; set[j] = set[b.parent]; } b.at = turn(R[b.parent], sub(was[j], was[b.parent])).map((v, k) => v + bones[b.parent].at[k]); }); // parents come first
+  bones.forEach((b, j) => { if (b.tip) b.long = Math.hypot(...sub(b.tip, was[j])); });
   const back = bones.map((b, j) => { const m = R[j], r = [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]], q = turn(r, b.at); return [...r, ...was[j].map((v, k) => v - q[k])]; }); // from the T-pose to hanging arms
   const there = bones.map((b, j) => { const q = turn(R[j], was[j]); return [...R[j], ...b.at.map((v, k) => v - q[k])]; }), trunk = bones.map((b, j) => !set[j] || /_shoulder$/.test(b.own)), tip = ['left', 'right'].map(s => was[find(s + '_arm')]?.[1] ?? 9), mix = (list, p, o, M) => { M.fill(0); for (let k = o; k < o + 4; k++) if (p.W[k]) { const b = list[p.J[k]], w = p.W[k] / 255; for (let c = 0; c < 12; c++) M[c] += b[c] * w; } };
   return p => {
@@ -62,7 +64,7 @@ function even(P, idx, same, slack) {
   for (let i = 0; i < n; i++) if (slack[i]) for (let k = 0; k < 3; k++) P[i * 3 + k] = P[same[i] * 3 + k];
 }
 /** Which way the surface faces at every vertex: {of(i), same}. same: vertices in one place, which the cuts in a picture part, count as one. */
-function facing(P, idx, same) {
+export function facing(P, idx, same) {
   if (!same) { const at = new Map(); same = Uint32Array.from({ length: P.length / 3 }, (_, i) => { const k = [0, 1, 2].map(c => Math.round(P[i * 3 + c] * 2e5)).join(); if (!at.has(k)) at.set(k, i); return at.get(k); }); }
   const S = new Float64Array(P.length); for (let t = 0; t < idx.length; t += 3) { const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]].map(i => i * 3), u = [0, 1, 2].map(k => P[b + k] - P[a + k]), v = [0, 1, 2].map(k => P[c + k] - P[a + k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (let q = 0; q < 3; q++) for (let k = 0; k < 3; k++) S[same[idx[t + q]] * 3 + k] += n[k]; }
   return { same, of: i => { const o = same[i] * 3, v = [S[o], S[o + 1], S[o + 2]]; return Math.hypot(...v) > 1e-14 ? unit(v) : null; } };
