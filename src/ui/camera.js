@@ -10,6 +10,8 @@ export class CameraRig {
   }
   on(f) { this.listeners.push(f); } _emit() { for (const f of this.listeners) f(); }
   eyeY() { const y = this.e.human?.eyes; return y ? (y[0][1] + y[1][1]) / 2 : 1.604; }
+  /** Which view the present one is most like, for one set by hand; near the border it stays what it was. */
+  kind() { if (this.view) return this._kind = this.view; const d = v => Math.abs(Math.log(this.goal.span / this.viewPose(v).span)), k = ['face', 'chest', 'body'].reduce((a, b) => d(b) < d(a) ? b : a); return this._kind = this._kind && d(this._kind) < d(k) + .2 ? this._kind : k; }
   /** Where the floor is: below 0 for somebody in shoes with a heel. */
   floor() { return -(this.e.human?.drop || 0); }
   /** Extra room above the head for hair that stands up, in metres. */

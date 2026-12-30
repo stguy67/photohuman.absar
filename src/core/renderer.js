@@ -93,7 +93,7 @@ export class Engine {
   _frame(w, h, photo) {                                  // fills the uniform block
     const P = this.params, B = this.block, H = this.human, c = this.camera, asp = w / h; let eye = this.camPos(), tgt = c.target;
     const fov = this.fovy = this.fovOf(c.fov, asp);
-    const L0 = this.eyeWorld(0), L1 = this.eyeWorld(1), dl = M.len(M.sub(L0, eye)), dr = M.len(M.sub(L1, eye)); const fwd = M.norm(M.sub(tgt, eye)); this.focusDist = this.focus ?? this._autofocus(eye, fwd, dl < dr ? L0 : L1, Math.tan(fov / 2), asp, photo);
+    const L0 = this.eyeWorld(0), L1 = this.eyeWorld(1), dl = M.len(M.sub(L0, eye)), dr = M.len(M.sub(L1, eye)); const fwd = M.norm(M.sub(tgt, eye)), px = h / (2 * Math.tan(fov / 2)); if (!photo) this._carry(eye, fwd, px); this.focusDist = this.focus ?? this._autofocus(eye, fwd, dl < dr ? L0 : L1, Math.tan(fov / 2), asp, photo); if (!photo) this.was = { eye, fwd, px, dist: this.focusDist };
     const ap = P.aperture / 1000 * LENS; this.apertureR = ap; let view = M.lookAt(eye, tgt), proj = M.perspective(fov, asp, .04, 30); const centre = [eye, view], proj0 = proj.slice();
     const vpnj0 = M.mul(proj, view); let jx, jy;
     if (photo) {
@@ -120,7 +120,7 @@ export class Engine {
     const v = this.hairVolume; B.set('uHair', [v.density * Math.min(1, l.hair), v.reach, v.on && l.hair > .01 ? 1 : 0, 0]); const e = n => H.expr[H.exprIndex[n]] || 0, a2 = n => .5 * (e(n + '_l') + e(n + '_r'));
     B.set('uExprA', [Math.max(a2('inner_brow_raiser'), a2('outer_brow_raiser')), a2('brow_lowerer'), Math.max(e('cheek_raiser_l'), e('lid_tightener_l') * .6), Math.max(e('cheek_raiser_r'), e('lid_tightener_r') * .6)]).set('uExprB', [e('lip_corner_puller_l'), e('lip_corner_puller_r'), a2('nose_wrinkler'), e('jaw_drop')]); B.upload();
   }
-  /** Focus distance: the nearer eye while the face is in the picture, otherwise whatever part of the person is in the middle. Glides from one to the other. */
+  /** Focus distance: the nearer eye while the face is in the picture, otherwise whatever part of the person is in the middle. Glides from one to the other, starting at the spot that was sharp before (`_carry`): gliding between distances instead would fall behind whenever the camera moves in or out. */
   _autofocus(eye, fwd, near, tan, asp, photo) {
     const H = this.human, J = H.head, v = M.sub(near, eye), z = Math.max(.12, M.dot(v, fwd)), off = M.len(M.sub(v, M.scale(fwd, z))) / z, face = (J[8] * v[0] + J[9] * v[1] + J[10] * v[2]) / M.len(v); // -1 = looking straight here
     const see = M.smooth(1.3, .9, off / (tan * Math.max(1, asp))) * M.smooth(.35, -.05, face); let f = z + .012;
@@ -128,7 +128,11 @@ export class Engine {
       const r = H.rest, y0 = H.joints[13], n = H.nGeo; let best = 1e9, d = z; for (let i = 0; i < n; i += 5) { let a = r[i * 3], b = r[i * 3 + 1], c = r[i * 3 + 2]; if (i < H.nHead && b > y0) { const p = J[0] * a + J[4] * b + J[8] * c + J[12], q = J[1] * a + J[5] * b + J[9] * c + J[13]; c = J[2] * a + J[6] * b + J[10] * c + J[14]; a = p; b = q; } a -= eye[0]; b -= eye[1]; c -= eye[2]; const t = a * fwd[0] + b * fwd[1] + c * fwd[2]; if (t < .08) continue; const o = Math.sqrt(Math.max(0, a * a + b * b + c * c - t * t)) / (t * tan), s = t + 3 * Math.max(0, o - .15) * t; if (s < best) { best = s; d = t; } }
       f = 1 / (see / f + (1 - see) / (d + .01));
     }
-    const k = this.reset || photo || !this.sharpAt ? 1 : 1 - Math.exp(-(this.dt || .016) * 7); return this.sharpAt = 1 / (1 / f * k + (1 - k) / (this.sharpAt || f));
+    const k = this.reset || photo || !this.sharpAt ? 1 : 1 - Math.exp(-(this.dt || .016) * 7); return 1 / (1 / f * k + (1 - k) / (this.sharpAt || f));
+  }
+  /** The camera has moved since the last picture: how far away is the spot now that was sharp then, and how much larger is it drawn (`zoomed`, 0 = as large, .1 = a tenth larger)? */
+  _carry(eye, fwd, px) {
+    const w = this.was; this.zoomed = 0; if (!w || this.reset) return; const z = M.dot(M.sub(M.add(w.eye, M.scale(w.fwd, w.dist)), eye), fwd); this.sharpAt = z > .08 ? z : null; if (z > .08) this.zoomed = Math.log(px / z / (w.px / w.dist));
   }
   /** Where the soles touch the floor, what stands on it, and everything about this camera that the room and the floor need. */
   _ground(eye, view, proj, tan, asp) {
@@ -198,7 +202,7 @@ export class Engine {
   render(dt = 1 / 60) {
     const gl = this.gl, C = this.canvas, s = this.params.scale, w = Math.max(16, Math.round(C.width * s)), h = Math.max(16, Math.round(C.height * s)); this.step(dt); this._targets(w, h, false); this._scene(w, h, null); const R = this.rt; let src = R.c.tex[0];
     if (this.apertureR > 7e-4) { /* below that, with the usual lens, nothing on the person is out of focus by even half a pixel */ const uLens = [this.apertureR, this.focusDist, this.pxPerM, Math.min(18, h * .02)]; fullscreen(gl, this.post.COCMAX, R.coc, { tVel: R.c.tex[1], uLens }); fullscreen(gl, this.post.DOF, R.dof, { tIn: src, tVel: R.c.tex[1], tMax: R.coc.tex[0], uLens }); src = R.dof.tex[0]; }
-    const H = R.hist[this.hi ^= 1], O = R.hist[this.hi ^ 1]; fullscreen(gl, this.post.TAA, H, { tCur: src, tHist: O.tex[0], tVel: R.c.tex[1], uReset: this.reset ? 1 : 0, uAge: this.age = this.reset ? 0 : Math.min(99, (this.age || 0) + 1) });
+    const H = R.hist[this.hi ^= 1], O = R.hist[this.hi ^ 1]; fullscreen(gl, this.post.TAA, H, { tCur: src, tHist: O.tex[0], tVel: R.c.tex[1], uReset: this.reset ? 1 : 0, uAge: this.age = this.reset ? 0 : Math.min(99, (this.age || 0) + 1, Math.max(1, .1 / Math.max(Math.abs(this.zoomed), 1e-4))) }); /* earlier pictures from farther away show less than this one, and from closer up more than fits: the more so, the fewer of them count, or the person stays soft long after the camera has arrived */
     this._finish(H.tex[0], null, C.width, C.height); this.prevVP = this.nextPrevVP; this.reset = false; this.frameNo++;
   }
   /** One at a time: a photo, or somebody's small portrait. They share targets, camera and settings, so whoever comes later waits. `job` gets the function that renders a photo. `taken` is true meanwhile: the live picture stands still and says nothing about speed. */

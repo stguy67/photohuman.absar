@@ -28,7 +28,17 @@ export class Quality {
     if (!n || d !== this.dens) { this.forget(); this.rich = this.mode === 'high'; this.apply(this.mode !== 'auto' ? FIXED[this.mode] : n ? this.near(n) : this.guess()); } return d;
   }
   /** What has been learned about this device: `over` = so many pixels were too much; `held` = frames come this far apart (ms) however few pixels there are; `doubt` = how often frames got late although the timer said that all was well. */
-  forget() { this.over = Infinity; this.held = this.since = this.doubt = this.off = 0; this.pause = AGAIN / 2; this.rose = false; this.climb = this.test = null; }
+  forget() { this.seen = {}; this.fresh(); }
+  fresh() { this.over = Infinity; this.held = this.since = this.doubt = this.off = 0; this.pause = AGAIN / 2; this.rose = false; this.climb = this.test = null; }
+  /** Call before every picture: what it shows ('face', 'chest' or 'body') and whether the camera is on its way there. A face that fills the picture takes two or three times as long as the whole figure, so each view keeps its own level and what was learned about it; with one for all, the whole figure stayed as blurred as a slow chip needs the face to be.
+   *  A view that is new starts at the level of the next closer one, which is sure to be fast enough, and measures from there. More pixels wait until the camera has arrived, fewer come at once. */
+  at(view, moving) {
+    this.moving = moving; if (view !== this.view) {
+      const K = ['over', 'held', 'since', 'doubt', 'off', 'pause', 'rose', 'level', 'rich'], { climb, test } = this; if (this.view) { const s = this.seen[this.view] = Object.fromEntries(K.map(k => [k, this[k]])), b = test || climb && !(this.d.length > 20 && this.fps > 1000 / SLOW) && climb; /* one that has not been measured yet does not count */ if (b) { s.level = Math.min(b.level, this.top); s.rich = b.level > this.top; } }
+      const s = this.seen[view], near = this.seen[{ body: 'chest', chest: 'face' }[view]] || this.seen.face; this.view = view; if (this.mode !== 'auto' || this.fixed || !this.area) return; this.fresh(); this.next = s || (near ? { level: near.level, rich: near.rich } : null); if (s) Object.assign(this, s, { level: this.level, rich: this.rich }); this.d.length = this.g.length = 0;
+    }
+    const n = this.next; if (!n || moving && (n.level > this.level || n.rich)) return; this.next = null; if (n.level !== this.level || !!n.rich !== !!this.rich) { this.rich = !!n.rich; this.apply(n.level); }
+  }
   apply(l) {
     this.level = clamp(l, 0, LEVELS.length - 1); const L = LEVELS[this.level], P = this.e.params, dens = this.dens = this.density(); P.scale = this.fixed || clamp(L.px / dens, .3, 1); const hair = this.fixed ? 2 : L.hair, sh = this.fixed ? 512 : L.sh; if (P.hairSamples !== hair) P.hairSamples = hair; if (P.shadowSize !== sh) P.shadowSize = sh; P.strands = this.rich && !this.fixed ? 2 : 1; this.wait = 45; this.d.length = this.g.length = this.c.length = this.calm = 0;
   }
@@ -37,7 +47,7 @@ export class Quality {
   begin() { if (!this.ext || this.fixed) return; this.collect(); if (this.q.length > 4) return; const gl = this.e.gl, q = gl.createQuery(); gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q); this.open = q; }
   end() { if (!this.open) return; const gl = this.e.gl; gl.endQuery(this.ext.TIME_ELAPSED_EXT); this.q.push(this.open); this.open = null; }
   /** Reads the timings that have arrived; also when several are late, or measuring would stop for good. */
-  collect() { const gl = this.e.gl; while (this.q.length && gl.getQueryParameter(this.q[0], gl.QUERY_RESULT_AVAILABLE)) { const q = this.q.shift(), bad = gl.getParameter(this.ext.GPU_DISJOINT_EXT), ns = gl.getQueryParameter(q, gl.QUERY_RESULT); gl.deleteQuery(q); if (!bad && ns > 0) { this.g.push(ns / 1e6); if (this.g.length > 60) this.g.shift(); } } }
+  collect() { const gl = this.e.gl; while (this.q.length && gl.getQueryParameter(this.q[0], gl.QUERY_RESULT_AVAILABLE)) { const q = this.q.shift(), bad = gl.getParameter(this.ext.GPU_DISJOINT_EXT), ns = gl.getQueryParameter(q, gl.QUERY_RESULT); gl.deleteQuery(q); if (!bad && ns > 0 && !this.moving) { this.g.push(ns / 1e6); if (this.g.length > 60) this.g.shift(); } } }
   gap() { this.last = 0; }                     // after a pause: do not count the pause as a slow frame
   /** Moving cloth only costs time while it moves. These frames are measured apart: when they are clearly slower than the calm ones, the cloth gets less work and is switched off in the end, rather than the whole picture losing sharpness for a moment.
    *  Returns true if this frame says nothing about the rest. */
@@ -48,7 +58,7 @@ export class Quality {
   /** Call once per shown frame with the time stamp of requestAnimationFrame. */
   tick(now) {
     const dt = this.last ? now - this.last : 0, med = a => { const s = a.slice().sort((x, y) => x - y), k = s.length >> 2, m = s.slice(k, s.length - k); return m.reduce((x, y) => x + y, 0) / (m.length || 1); }; // mean of the middle half: single hitches do not count
-    const long = dt > 2500, once = long && !this.long; this.last = now; this.long = long; if (!dt || once) return; /* one long gap is a pause, several in a row are a computer without a graphics chip */ const apart = this.cloth(dt, med); if (apart) { this.fps += (1000 / dt - this.fps) * .05; return; } this.d.push(dt); if (this.d.length > 90) this.d.shift(); if (this.wait > 0) { this.wait = Math.max(0, this.wait - clamp(dt / FRAME, 1, dt > 1000 ? 23 : 12)); /* three quarters of a second, at least four frames, or two very slow ones */ if (this.wait === 0) this.d.length = this.g.length = 0; }
+    const long = dt > 2500, once = long && !this.long; this.last = now; this.long = long; if (!dt || once) return; /* one long gap is a pause, several in a row are a computer without a graphics chip */ if (this.moving && !this.fixed) { this.fps += (1000 / dt - this.fps) * .05; this.d.length = this.g.length = 0; this.wait = Math.max(this.wait, 6); return; } /* on the way everything around the person is drawn anew for every picture: that says nothing about the view it leads to */ const apart = this.cloth(dt, med); if (apart) { this.fps += (1000 / dt - this.fps) * .05; return; } this.d.push(dt); if (this.d.length > 90) this.d.shift(); if (this.wait > 0) { this.wait = Math.max(0, this.wait - clamp(dt / FRAME, 1, dt > 1000 ? 23 : 12)); /* three quarters of a second, at least four frames, or two very slow ones */ if (this.wait === 0) this.d.length = this.g.length = 0; }
     if (this.d.length > 6) { this.fps = 1000 / med(this.d); if (!this.wait && this.d.length > 20 && !this.e.human.cloth?.awake) this.calm = 1000 / this.fps; }
     if (this.fixed || this.wait || this.mode !== 'auto' && !this.rich) return; const all = this.d.reduce((a, b) => a + b, 0), g = this.g.length > 7 ? med(this.g) : 0; if (this.d.length >= (all > 8000 ? 3 : g ? all > 1200 ? 8 : 30 : all > 2500 ? 8 : 60)) this.choose(now, med(this.d), g);
   }
@@ -71,6 +81,6 @@ export class Quality {
     // Up as far as the timer promises, and one level more as long as every frame is in time: graphics chips slow down when there is little to do, so the timer alone would keep the picture less sharp than it could be.
     this.climb = this.test = null; let to = l; const late = f > SLOW, most = Math.min(this.over * .97, this.full, this.held > SLOW ? 1.8e6 : Infinity);
     while (to < top + (g ? 1 : 0) && this.pixels(to + 1) < most && (g && g * this.pixels(to + 1) / px < (late || to === top ? SPARE : FULL) || to === l && to < top && f < Math.max(FRAME, this.held) * 1.056)) to++; if (to > l) { this.rose = true; go(to, { climb: { level: l, f, miss } }); }
-    else { this.known = Math.round(this.pixels(Math.min(l, top))); if (!this.e.human.cloth?.awake) this.calm = f; this.d.splice(0, this.d.length >> 1); } // look again soon, the older half forgotten
+    else { if (this.view === 'face' || !this.known) this.known = Math.round(this.pixels(Math.min(l, top))); /* the next visit starts with what is enough for a face */ if (!this.e.human.cloth?.awake) this.calm = f; this.d.splice(0, this.d.length >> 1); } // look again soon, the older half forgotten
   }
 }
