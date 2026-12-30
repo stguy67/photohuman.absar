@@ -2,7 +2,9 @@
 import { smooth } from '../core/math.js';
 import { facing } from './stance.js';
 const { hypot, max, min } = Math, sub = (a, b) => a.map((x, k) => x - b[k]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = v => { const l = hypot(...v) || 1; return v.map(x => x / l); };
-const WIDE = [.02, .11, .13, .16], DEEP = [0, .03, .05, .07], THUMB = [0, .03, .06, .08]; // how much is added to a finger, across and from back to palm: at the knuckle, the middle joint, the last joint and the tip. The body model's fingers run to a point; measured hands keep about nine tenths of the width of the middle joint up to the nail
+// How much is added to a finger, across and from back to palm: at the knuckle, between, at the middle joint, between, at the last joint, between, and at the tip. The body model's fingers run to a point; measured hands
+// keep about nine tenths of the width of the middle joint up to the nail, and are slimmer between the joints. Its thumb is as thick in the middle as at the joints, which looks swollen
+const FINGER = { wide: [.02, .02, .12, .06, .13, .12, .15], deep: [0, 0, .04, .01, .05, .04, .07] }, THUMB = { wide: [0, -.02, -.02, -.14, -.03, -.08, -.02], deep: [0, -.02, -.03, -.13, -.10, -.17, -.09] };
 
 /** Makes the fingers of the raised, flat hands fuller. bones: see rig.js, with raised arms; p: {P, N, J, W}, changed in place. */
 export function fuller(bones, p) {
@@ -11,7 +13,7 @@ export function fuller(bones, p) {
   for (let i = 0; i < P.length / 3; i++) {
     const own = new Map(); for (let k = i * 4; k < i * 4 + 4; k++) if (W[k] && of.has(J[k])) own.set(of.get(J[k]), (own.get(of.get(J[k])) || 0) + W[k] / 255); if (!own.size) continue; const [[j, w]] = [...own].sort((a, b) => b[1] - a[1]), c = chain.get(j), o = i * 3, q = [P[o], P[o + 1], P[o + 2]];
     let best = 9, s = 0, foot = null, way = null; for (let k = 0; k < 3; k++) { const a = c.at[k], d = sub(c.at[k + 1], a), l = dot(d, d), t = min(1, max(0, dot(sub(q, a), d) / l)), f = a.map((x, n) => x + d[n] * t), r = hypot(...sub(q, f)); if (r < best) { best = r; s = k + t; foot = f; way = unit(d); } }
-    const k = min(2, s | 0), t = s - k, mix = T => T[k] + (T[k + 1] - T[k]) * t, g = smooth(.55, .95, w), e = unit(cross([0, 1, 0], way)), r = sub(q, foot), x = dot(r, e), a = (c.thumb ? mix(THUMB) : mix(WIDE)) * g, b = (c.thumb ? mix(THUMB) : mix(DEEP)) * g, y = sub(r, e.map(v => v * x)), along = dot(y, way);
+    const k = min(2, s | 0), z = min(5, s * 2 | 0), t = smooth(0, 1, s * 2 - z), mix = T => T[z] + (T[z + 1] - T[z]) * t, T = c.thumb ? THUMB : FINGER, g = smooth(.55, .95, w), e = unit(cross([0, 1, 0], way)), r = sub(q, foot), x = dot(r, e), a = mix(T.wide) * g, b = mix(T.deep) * g, y = sub(r, e.map(v => v * x)), along = dot(y, way);
     for (let n = 0; n < 3; n++) P[o + n] += e[n] * x * a + (y[n] - way[n] * along) * b; const n = [N[o], N[o + 1], N[o + 2]], u = dot(n, e), v = unit(n.map((z, m) => (z - e[m] * u) / (1 + b) + e[m] * u / (1 + a))); N.set(v, o);
   }
 }
@@ -37,13 +39,18 @@ export function finer(bones, p) {
   const count = new Uint8Array(list.length); edges.forEach(r => count[r]++);
   const ease = (A, m, give) => { const S = new Float64Array(A.length); for (let k = 0; k < edges.length; k += 2) for (const [a, b] of [[edges[k], edges[k + 1]], [edges[k + 1], edges[k]]]) for (let c = 0; c < m; c++) S[a * m + c] += A[b * m + c]; for (let r = 0; r < list.length; r++) if (!rim[r] && count[r]) for (let c = 0; c < m; c++) A[r * m + c] += (S[r * m + c] / count[r] - A[r * m + c]) * give(r); };
   for (let round = 0; round < 6; round++) ease(A, m, () => .5);
+  // that much evening out would bend a finger like a hose: around a joint one bone hands over to the next within a centimetre
+  const parts = new Map(); used.forEach((j, c) => { const q = /^(.*_hand_\w+)_([123])$/.exec(bones[j].own || ''); if (q) { if (!parts.has(q[1])) parts.set(q[1], []); parts.get(q[1])[q[2] - 1] = c; } });
+  for (const [x, y, z] of parts.values()) if (x !== undefined && y !== undefined && z !== undefined) for (let r = 0; r < list.length; r++) { const o = r * m, w = A[o + x] + A[o + y] + A[o + z]; if (w < 1e-6) continue; const far = smooth(.1, .9, (A[o + y] + A[o + z]) / w) * w, end = smooth(.1, .9, A[o + z] / w) * w; A[o + x] = w - far; A[o + y] = far - end; A[o + z] = end; }
   // where the thumb was drawn away from the palm, the skin between them lies in folds: smooth it out
   const thumb = used.map(j => +(/_thumb_(\d)/.exec(bones[j].own || '')?.[1] || 0)), slack = Float64Array.from(list, (_, r) => { let w = 0, far = 0; for (let c = 0; c < m; c++) if (thumb[c]) { w += A[r * m + c]; if (thumb[c] > 1) far += A[r * m + c]; } return smooth(.05, .3, w) * smooth(.8, .3, far); }), X = new Float64Array(list.length * 3); list.forEach((v, r) => { for (let k = 0; k < 3; k++) X[r * 3 + k] = o.P[v * 3 + k]; }); for (let round = 0; round < 16; round++) ease(X, 3, r => slack[r] * .5);
+  // and the raised little finger leaves a bump on the edge of the hand
+  const edge = new Float64Array(list.length); bones.forEach((b, j) => { if (!/_pinky_1$/.test(b.own || '')) return; const way = unit(sub(b.at, bones.find(x => x.own === b.own.replace('pinky', 'ring')).at)); list.forEach((v, r) => { const d = sub([o.P[v * 3], o.P[v * 3 + 1], o.P[v * 3 + 2]], b.at); edge[r] = max(edge[r], smooth(.028, .012, hypot(...d)) * smooth(-.004, .004, dot(d, way))); }); }); for (let round = 0; round < 60; round++) ease(X, 3, r => edge[r] * .5);
   for (let v = 0; v < all; v++) {
     const r = open(v) ? row[same[v]] : -1; if (r < 0) { let left = 65535; for (let k = 1; k < 4; k++) { const w = Math.round(W[v * 4 + k] / 255 * 65535); o.W[v * 4 + k] = w; left -= w; } o.W[v * 4] = left; continue; } for (let k = 0; k < 3; k++) o.P[v * 3 + k] = X[r * 3 + k];
     const L = used.map((j, c) => [j, A[r * m + c]]).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = L.reduce((s, a) => s + a[1], 0); let left = 65535; L.forEach(([j, w], k) => { const x = k ? Math.round(w / sum * 65535) : 0; o.J[v * 4 + k] = x || !k ? j : 0; o.W[v * 4 + k] = x; left -= x; }); o.W[v * 4] = left;
   }
-  const turned = facing(o.P, o.idx, same); for (let v = 0; v < all; v++) { const r = open(v) ? row[same[v]] : -1, s = r < 0 ? 0 : min(1, slack[r] * 2), t = s && turned.of(v); if (t) o.N.set(unit(t.map((x, k) => x * s + o.N[v * 3 + k] * (1 - s))), v * 3); } return o;
+  const turned = facing(o.P, o.idx, same); for (let v = 0; v < all; v++) { const r = open(v) ? row[same[v]] : -1, s = r < 0 ? 0 : min(1, max(slack[r], edge[r]) * 2), t = s && turned.of(v); if (t) o.N.set(unit(t.map((x, k) => x * s + o.N[v * 3 + k] * (1 - s))), v * 3); } return o;
 }
 const BULGE = .75;
 

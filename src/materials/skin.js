@@ -8,12 +8,24 @@ import { VERTEX } from '../shaders/common.glsl.js';
 import { CLAY } from './clay.js';
 import { createInk } from '../tattoo.js';
 
-const NAILS = [ // see nailAt(): thumb, index, middle, ring, little finger of the left hand; those of the right are its mirror image. Printed by tools/nails.py
-  0.99026, 0.56634, 0.055, 2.056, 0.985, 0.109, 1.033, -1.201, 0.012, 0.756, -1.942, -0.039, -0.524, -0.442,
-  0.98572, 0.62735, 0.246, 2.485, 1.329, 0.438, 1.502, -1.244, -0.021, 1.47, -2.584, 0.699, -1.321, -0.398,
-  0.94249, 0.6711, -0.051, 0.947, 2.083, -0.577, 1.196, 0.217, -0.058, 2.247, -0.881, 0.415, 0.303, -0.224,
-  0.88592, 0.67767, 0.093, -0.165, 1.751, -0.609, -0.032, 0.346, -0.118, 2.419, 0.358, 0.534, 0.5, 0.123,
-  0.83366, 0.63998, 0.166, -1.91, 1.926, 0.034, -1.257, -0.174, 0.115, 1.896, 2.268, 0.075, 0.258, 1.294,
+const NAILS = [ // see placeAt(): thumb, index, middle, ring, little finger of the left hand; those of the right are its mirror image. Printed by tools/nails.py
+  0.99026, 0.56634, -0.019, 2.192, 1.069, 0.104, 1.214, -1.316, 0.027, 0.937, -2.419, -0.088, -0.676, -0.724,
+  0.98572, 0.62735, 0.181, 2.657, 1.429, 0.419, 1.775, -1.464, -0.015, 1.797, -3.154, 0.848, -1.578, -0.579,
+  0.94249, 0.6711, -0.148, 1.01, 2.22, -0.658, 1.463, 0.258, -0.07, 2.72, -1.074, 0.573, 0.37, -0.293,
+  0.88592, 0.67767, 0.004, -0.163, 1.866, -0.698, 0.007, 0.399, -0.145, 2.916, 0.429, 0.718, 0.637, 0.15,
+  0.83366, 0.63998, 0.086, -2.033, 2.06, -0.013, -1.418, -0.182, 0.129, 2.31, 2.78, 0.153, 0.553, 1.752,
+];
+const KNUCKLES = [ // the same for the middle and the last joint of each
+  0.95513, 0.54972, -0.057, 1.229, 0.747, -0.1, -0.329, -0.162, -0.09, 0.224, -0.523, 0.032, -0.112, 0.092,
+  0.97724, 0.56138, 0.129, 1.184, 0.612, 0.134, 0.186, -0.116, -0.115, 0.42, -0.936, 0.09, 0.015, -0.029,
+  0.963, 0.61042, -0.047, 1.202, 0.776, -0.045, 0.013, -0.086, 0.119, 0.58, -0.938, 0.106, -0.019, 0.086,
+  0.97692, 0.62089, -0.026, 1.153, 0.749, -0.014, 0.219, -0.164, 0.094, 0.796, -1.147, 0.105, -0.181, -0.064,
+  0.92813, 0.63408, 0.095, 0.594, 1.316, -0.201, 0.077, -0.059, 0.045, 1.052, -0.482, 0.116, 0.057, 0.026,
+  0.9383, 0.66073, 0.022, 0.475, 1.073, -0.146, 0.136, -0.047, -0.081, 1.413, -0.539, 0.179, -0.077, -0.037,
+  0.88967, 0.63605, 0.073, -0.169, 1.458, -0.407, -0.168, -0.146, 0.092, 1.45, 0.06, 0.03, 0.178, 0.159,
+  0.88793, 0.66361, 0.018, -0.188, 1.014, -0.266, 0.021, -0.101, -0.014, 1.901, 0.161, 0.458, 0.003, 0.006,
+  0.84912, 0.61761, -0.055, -0.778, 0.74, 0.139, -0.248, -0.014, 0.075, 0.861, 0.759, -0.208, -0.012, 0.085,
+  0.83799, 0.63397, -0.003, -0.955, 1.003, -0.052, -0.26, -0.038, 0.028, 1.156, 0.899, 0.134, 0.153, 0.26,
 ];
 const RIM_V = .0427;                        // bottom edge of the head UV square = the seam round the neck and shoulders
 const DEF = { tone: 0, warmth: 0, redness: 0, freckles: 0, shine: 1, pores: 1, relief: 1, wrinkles: 1, softness: 1, fuzz: 1, lipColor: '#ad4b4e', lipTint: 0, lipGloss: 0, blush: 0, stubble: 0, scalp: 0, stubbleColor: '#3f3530', tattoos: '', inks: '' };
@@ -62,12 +74,14 @@ const vec4 WIN=vec4(.2,.6,.36,.6); /* wrinkle window: u0, du, v0, dv */
 /* melanin works on absorbance, so it stays plausible from very pale to very dark */
 vec3 melanin(vec3 a,float t){vec3 x=-log(clamp(a,.004,.985)),m=vec3(.08,.15,.20);if(t>0.)return exp(-(x+t*mix(vec3(.95,1.38,1.85),vec3(1.02,1.12,1.05),saturate((x.g-.8)/2.2))));return exp(-max(min(x,m),m+(x-m)*exp(t*vec3(1.05,1.22,1.30)/(x*.8+.62))));}
 vec3 blood(vec3 a,float t){return a*exp(-t*vec3(.06,.62,.50));}
-/* fingernails, drawn from numbers: the picture of the body has a dozen pixels to a nail. Place on the nail nearest to a point of the body's picture: x from the root (-1) to the tip (1), y across; fitted by tools/nails.py */
-const float NAIL[70]=float[70](${NAILS.map(v => v.toFixed(5)).join()});
-vec2 nailAt(int k,vec2 u){k*=14;vec2 d=(u-vec2(NAIL[k],NAIL[k+1]))*100.;vec3 q=vec3(d.x*d.x,d.x*d.y,d.y*d.y);return vec2(NAIL[k+2]+dot(d,vec2(NAIL[k+3],NAIL[k+4]))+dot(q,vec3(NAIL[k+5],NAIL[k+6],NAIL[k+7])),NAIL[k+8]+dot(d,vec2(NAIL[k+9],NAIL[k+10]))+dot(q,vec3(NAIL[k+11],NAIL[k+12],NAIL[k+13])));}
+/* fingernails (0 to 4) and the folds over the finger joints (5 to 14), drawn from numbers: the picture of the body has a dozen pixels to a nail and none for a fold. Place on one of them for a point of the body's picture: on a nail x from the root (-1) to the tip (1), over a joint in cm towards the tip; y across; fitted by tools/nails.py */
+const float PLACE[210]=float[210](${[...NAILS, ...KNUCKLES].map(v => v.toFixed(5)).join()});
+vec2 placeAt(int k,vec2 u){k*=14;vec2 d=(u-vec2(PLACE[k],PLACE[k+1]))*100.;vec3 q=vec3(d.x*d.x,d.x*d.y,d.y*d.y);return vec2(PLACE[k+2]+dot(d,vec2(PLACE[k+3],PLACE[k+4]))+dot(q,vec3(PLACE[k+5],PLACE[k+6],PLACE[k+7])),PLACE[k+8]+dot(d,vec2(PLACE[k+9],PLACE[k+10]))+dot(q,vec3(PLACE[k+11],PLACE[k+12],PLACE[k+13])));}
+/* mm: the skin over a joint of a straight finger lies in folds, which part at the sides like the lids of an eye. w: mm to a pixel */
+float foldRise(vec2 a,int k,float w){float x=a.x*10.,y2=min(a.y*a.y,1.),f=float(k),far=k==6||(k>6&&(k&1)==0)?1.:0.,S=k==5?3.:far>0.?2.9:4.6,s=max(.30,w*.6),h=.16*exp(-sq(x/4.5))*(1.-y2);for(int i=-3;i<4;i++){float n=float(i),o=n*mix(1.55,1.25,far)+.35*sin(n*2.4+f),u=x/(1.-.42*y2)+.28*sin(a.y*4.+n*1.9+f);h-=(k==5?.08:.21)*(.72+.28*sin(n*5.1+f*1.7))*(.75+.25*sin(a.y*6.+n*3.+f))*exp(-sq(o/S)-sq((u-o)/s))*.30/s;}return h*smoothstep(1.1,.5,abs(a.y))*smoothstep(9.,6.,abs(x));}
 float nailRim(vec2 a){a=pow(abs(a),vec2(2.8));return pow(a.x+a.y,1./2.8);} /* 1 on the outline */
 /* mm: the plate, arched across; the groove round it; the wall of skin at its root and sides. w: width of a pixel */
-float nailRise(vec2 a,float w){float r=nailRim(a),g=max(.055,w),h=smoothstep(1.03+w*.5,.96-w*.5,r)*(.24-.11*a.y*a.y);return h-.22*exp(-sq((r-1.06)/g))*.055/g*(1.+.35*step(.3,a.x))+.17*exp(-sq((r-1.25)/.14))*smoothstep(.75,.2,a.x);}
+float nailRise(vec2 a,float w){float r=nailRim(a),g=max(.055,w),h=smoothstep(1.03+w*.5,.96-w*.5,r)*(.24-.11*a.y*a.y);return h-.13*exp(-sq((r-1.06)/g))*.055/g*(1.+.35*step(.3,a.x))+.17*exp(-sq((r-1.25)/.14))*smoothstep(.75,.2,a.x);}
 /* Fine skin of the head, in true size wherever the unwrapping stretches: the UV square is cut into hexagons of about 7 mm (Mikkelsen 2022, see docs/CREDITS.md). Each looks up once which way the skin's lines run there, how much of it is pored skin and how strong and large that is, turns and shifts the 16 mm tiles by that, and three neighbours are blended. g: slope on the surface. Returns x how dark (0 = as usual), y slope variance that this mip level hides, z share of pored skin */
 vec3 fineSkin(vec2 uv,vec2 ux,vec2 uy,vec3 gu,vec3 gv,out vec3 g){const float N=60.;vec2 s=vec2(uv.x-uv.y*.57735,uv.y*1.154701)*N,b=floor(s),q=s-b;float r=1.-q.x-q.y;vec2 at[3];vec3 w;
  if(r>0.){at[0]=b;at[1]=b+vec2(0,1);at[2]=b+vec2(1,0);w=vec3(r,q.y,q.x);}else{at[0]=b+1.;at[1]=b+vec2(1,0);at[2]=b+vec2(0,1);w=vec3(-r,1.-q.y,1.-q.x);}
@@ -103,16 +117,18 @@ void surface(inout Out o){
  float ang=atan(vA.y,vA.x+1e-5)/6.2831853;ang=ang<0.?ang+1.:ang;vec2 aD=vec2(dFdx(ang),dFdy(ang));aD-=floor(aD+.5);float rimD=vA.z*.2,su=.0104+.9802*ang;vec2 dD=vec2(dFdx(rimD),dFdy(rimD));
  float lips=M1.r,sock=vA.w,socket=vB.x,inner=max(vB.z*lips,sock),wetLid=M2.r,lid=M2.g;
  float oil=M1.g,skinny=(1.-lips)*(1.-sock)*(1.-socket),nail=0.,nailBy=0.,nailR=9.,nailW=0.;vec2 nq=vec2(0);int nk=-1;
- if(!head&&abs(vRest.x)>.18&&vRest.y<.9){vec2 q=vec2(.75+abs(vUV.x-.75),vUV.y);for(int k=0;k<5;k++)if(length(q-vec2(NAIL[k*14],NAIL[k*14+1]))<.0125)nk=k;if(nk>=0){nq=nailAt(nk,q);nailR=nailRim(nq);nailW=.5*length(vec2(length(ux),length(uy)))*220.;nail=smoothstep(1.02+nailW*.5,.97-nailW*.5,nailR);nailBy=smoothstep(1.7,1.4,nailR);}}
- float palm=smoothstep(.04,.40,B.g)*(1.-nailBy);
+ if(!head&&abs(vRest.x)>.18&&vRest.y<.9){vec2 q=vec2(.75+abs(vUV.x-.75),vUV.y);for(int k=0;k<5;k++)if(length(q-vec2(PLACE[k*14],PLACE[k*14+1]))<.0125)nk=k;if(nk>=0){nq=placeAt(nk,q);nailR=nailRim(nq);nailW=.5*length(vec2(length(ux),length(uy)))*240.;nail=smoothstep(1.02+nailW*.5,.97-nailW*.5,nailR);nailBy=smoothstep(1.7,1.4,nailR);}}
+ float palm=smoothstep(.04,.40,B.g)*(1.-nailBy),fold=0.,joint=0.,mmW=.5*length(vec2(length(ux),length(uy)))*1e3;int jk=-1;vec2 jq=vec2(0);
+ if(!head&&abs(vRest.x)>.18&&vRest.y<.9){float n=.014;vec2 q=vec2(.75+abs(vUV.x-.75),vUV.y);for(int k=5;k<15;k++){float d=length(q-vec2(PLACE[k*14],PLACE[k*14+1]));if(d<n){n=d;jk=k;}}if(jk>=0){jq=placeAt(jk,q);joint=exp(-sq(jq.x*2.))*smoothstep(1.1,.4,abs(jq.y))*(1.-nailBy);}}
  float pit=head?smoothstep(.72,.42,M1.a)*step(abs(vUV.x-.5),.045)*step(abs(vUV.y-.5286),.024):0.; /* inside the nostrils */
  /* ---- relief ---- */
  float reach=head?smoothstep(.0,.03,rimD):0.;vec2 hs=D.xy*uS1.y*reach;float cav=D.z*uS1.y*reach,var=max(D.a-dot(D.xy,D.xy),0.)*uS1.y*uS1.y*lu*lv*reach; /* cav in mm */
  if(!head){vec2 t=1./vec2(textureSize(tBody,0));float l=max(0.,.5*log2(max(dot(ux,ux),dot(uy,uy)))+11.),e=exp2(l);vec2 u=TUV(vUV);float a=textureLod(tBody,u-vec2(t.x*e,0),l).r,b=textureLod(tBody,u+vec2(t.x*e,0),l).r,c=textureLod(tBody,u+vec2(0,t.y*e),l).r,d=textureLod(tBody,u-vec2(0,t.y*e),l).r;float k=smoothstep(.0,.04,rimD)*uS1.y;hs=vec2(b-a,d-c)*.5*.002/(t*e)*k;cav=(B.r-.5)*2.*k;
-  if(nailBy>0.){vec2 q=vec2(.75+abs(vUV.x-.75),vUV.y);const float s=1e-4;float h0=nailRise(nq,nailW);vec2 g=vec2(nailRise(nailAt(nk,q+vec2(s,0)),nailW),nailRise(nailAt(nk,q+vec2(0,s)),nailW))-h0;if(vUV.x<.75)g.x=-g.x;hs=mix(hs,g*1e-3/s*uS1.y,nailBy);cav=mix(cav,min(h0,.02)*uS1.y,nailBy);}}
+  if(nailBy>0.){vec2 q=vec2(.75+abs(vUV.x-.75),vUV.y);const float s=1e-4;float h0=nailRise(nq,nailW);vec2 g=vec2(nailRise(placeAt(nk,q+vec2(s,0)),nailW),nailRise(placeAt(nk,q+vec2(0,s)),nailW))-h0;if(vUV.x<.75)g.x=-g.x;hs=mix(hs,g*1e-3/s*uS1.y,nailBy);cav=mix(cav,min(h0,.02)*uS1.y,nailBy);}}
 #ifdef PICTURE
  if(!head){float back=smoothstep(.18,.21,abs(vRest.x))*smoothstep(.745,.765,vRest.y)*smoothstep(.87,.84,vRest.y)*(1.-palm);hs*=1.-.4*back;cav*=1.-.4*back;} /* a flat hand is held up in a 3D file, so its tendons stand out less than in one that hangs */
 #endif
+ if(jk>=0){vec2 q=vec2(.75+abs(vUV.x-.75),vUV.y);const float e=1e-4;float h0=foldRise(jq,jk,mmW);vec2 g=vec2(foldRise(placeAt(jk,q+vec2(e,0)),jk,mmW),foldRise(placeAt(jk,q+vec2(0,e)),jk,mmW))-h0;if(vUV.x<.75)g.x=-g.x;float k=uS1.y*(1.-nailBy)*(1.-palm);hs+=g*1e-3/e*k;h0=min(h0,0.)*k;cav+=h0;fold=saturate(-h0*5.);}
  float bump=0.;
  if(head){vec2 w=(vUV-WIN.xz)/WIN.yw;float s=smoothstep(.44,.56,w.x);float up=smoothstep(.485,.515,w.y);
   vec4 k=vec4(mix(uExprB.z,uExprA.x,up),uExprA.y,mix(uExprA.w,uExprA.z,s)+.35*mix(uExprB.y,uExprB.x,s),mix(uExprB.y,uExprB.x,s)+.35*uExprB.z);k=clamp(k,0.,1.3);k*=k*(1.5-.5*k)*uS1.z;
@@ -167,10 +183,11 @@ void surface(inout Out o){
  if(head){if(uS1.w>0.)alb=mix(alb,uLipC*(.55+.45*luma(alb)/max(luma(uLipM),.02))*(1.-.35*uS2.w),lips*uS1.w*.85*(1.-.4*sock));
   alb=mix(alb,blood(uLipM,.22)*mix(.92,.80,uS2.w),smoothstep(.25,1.,inner)*.7*(1.-.4*uS1.w));alb=mix(alb,vec3(.34,.085,.075),sock*.8);
   vec3 flesh=uMean*vec3(.80,.66,.62)+vec3(.075,.040,.036);alb=mix(alb,flesh,max(wetLid*.6,socket*.85));alb=mix(alb,uMean*vec3(.74,.44,.36),pit*.9);}
- else if(nailBy>0.){float w=nailW,b2=nq.y*nq.y; /* the bed shows pink through the plate, on dark skin too; a pale moon at the root; the free edge is nearly white */
+ else{if(jk>=0)alb=melanin(blood(alb,joint*.16+fold*.45),fold*.22+joint*.22*uS2.w);
+ if(nailBy>0.){float w=nailW,b2=nq.y*nq.y; /* the bed shows pink through the plate, on dark skin too; a pale moon at the root; the free edge is nearly white */
   float moon=smoothstep(1.+w,.7-w,length((nq+vec2(1.02,0))/vec2(nk==0?.60:nk==4?.30:.46,.70))),tip=smoothstep(.84-w*.5,.90+w*.5,nailRim(nq*vec2(1.,.86)))*smoothstep(.25,.55,nq.x),lit=mix(.75,1.15,saturate(luma(uMean)/.36));
   vec3 bed=mix(vec3(.80,.385,.315),vec3(.42,.20,.145),uS2.w);bed=mix(bed*lit,alb*1.1,.38);bed*=1.-.10*b2;bed=mix(bed,mix(bed,vec3(.82,.56,.48)*lit,.4),moon);bed=mix(bed,mix(vec3(.84,.68,.56),vec3(.62,.46,.35),uS2.w)*lit,tip*.75);
-  float line=exp(-sq((nailR-1.06)/max(.06,w)))*.06/max(.06,w);alb=mix(alb,blood(alb,.35)*.72,line*.8);alb=mix(alb,blood(alb,.12),smoothstep(1.5,1.1,nailR)*(1.-nail));alb=mix(alb,bed,nail);}
+  float line=exp(-sq((nailR-1.06)/max(.06,w)))*.06/max(.06,w);alb=mix(alb,blood(alb,.35)*.72,line*.8);alb=mix(alb,blood(alb,.12),smoothstep(1.5,1.1,nailR)*(1.-nail));alb=mix(alb,bed,nail);}}
  vec4 root=head&&uUnder>0.?texture(tUnder,TUV(vUV))*vec4(1,1,1,uUnder):vec4(0);if(root.a>.004){alb=mix(alb,luma(alb)*vec3(.98,1.,.98),2.4*root.a*(1.-root.a)*smoothstep(.03,.008,luma(root.rgb)));alb=mix(alb,root.rgb,root.a);} /* half-covered skin is greyed: dark roots lie in it as well as over it */ /* short hair, its roots and their shadow */
  alb*=mix(1.,cavity,.45);alb=clamp(alb,.002,.92);
  /* ---- surface response ---- */
