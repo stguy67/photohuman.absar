@@ -46,3 +46,27 @@ export function finer(bones, p) {
   const turned = facing(o.P, o.idx, same); for (let v = 0; v < all; v++) { const r = open(v) ? row[same[v]] : -1, s = r < 0 ? 0 : min(1, slack[r] * 2), t = s && turned.of(v); if (t) o.N.set(unit(t.map((x, k) => x * s + o.N[v * 3 + k] * (1 - s))), v * 3); } return o;
 }
 const BULGE = .75;
+
+/** The surface of the body in two: without the hands, and the hands alone. */
+export function handsOf(H, s) {
+  const own = H.meta.joints.map(n => /_hand$/.test(n)), g = H.a.rGeo, at = v => { let w = 0; for (let k = g[v] * 4; k < g[v] * 4 + 4; k++) if (own[H.a.skinIdx[k]]) w += H.a.skinWgt[k]; return w > 127; }, two = [[], []];
+  for (let t = 0; t < s.idx.length; t += 3) { const q = [s.idx[t], s.idx[t + 1], s.idx[t + 2]]; two[+(at(q[0]) && at(q[1]) && at(q[2]))].push(...q); } return two.map(idx => ({ ...s, idx: Uint32Array.from(idx) }));
+}
+/** Places for both hands in one picture (0..1, top left first), one above the other, each as large as it goes. U: their places in the picture of the body, left of the middle .75 the right hand. */
+export function spread(P, U) {
+  const uv = new Float32Array(U.length), gap = .004; for (const side of [0, 1]) {
+    let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const mine = i => +(P[i / 2 * 3] > 0) === side; for (let i = 0; i < U.length; i += 2) if (mine(i)) { x0 = min(x0, U[i]); x1 = max(x1, U[i]); y0 = min(y0, U[i + 1]); y1 = max(y1, U[i + 1]); }
+    for (let i = 0; i < U.length; i += 2) if (mine(i)) { uv[i] = gap + (U[i] - x0) / (x1 - x0) * (1 - 2 * gap); uv[i + 1] = side / 2 + gap + (y1 - U[i + 1]) / (y1 - y0) * (.5 - 2 * gap); }
+  } return uv;
+}
+/** Several parts with pictures of their own as one, so that they bend and get finer together, and back again. Meanwhile the number of its part is added to the first picture coordinate, twice. */
+export function joined(list) {
+  const all = (k, T) => { const o = new T(list.reduce((n, p) => n + p[k].length, 0)); let at = 0; for (const p of list) { o.set(p[k], at); at += p[k].length; } return o; }, o = { P: all('P', Float32Array), N: all('N', Float32Array), uv: all('uv', Float32Array), J: all('J', Uint8Array), W: all('W', Uint8Array), idx: all('idx', Uint32Array), materials: list.map(p => p.material) };
+  let v = 0, t = 0; list.forEach((p, i) => { const n = p.P.length / 3; for (let k = 0; k < p.idx.length; k++) o.idx[t++] += v; for (let k = 0; k < n; k++) o.uv[(v + k) * 2] += i * 2; v += n; }); return o;
+}
+export function apart({ materials, ...p }) {
+  return materials.map((material, i) => {
+    const to = new Map(), from = [], idx = []; for (let t = 0; t < p.idx.length; t += 3) if (p.uv[p.idx[t] * 2] + .5 >> 1 === i) for (let k = 0; k < 3; k++) { const v = p.idx[t + k]; let n = to.get(v); if (n === undefined) { to.set(v, n = from.length); from.push(v); } idx.push(n); }
+    const take = (k, m) => { const o = new p[k].constructor(from.length * m); from.forEach((v, n) => { for (let c = 0; c < m; c++) o[n * m + c] = p[k][v * m + c]; }); return o; }, uv = take('uv', 2); for (let k = 0; k < uv.length; k += 2) uv[k] -= i * 2; return { P: take('P', 3), N: take('N', 3), uv, J: take('J', 4), W: take('W', 4), idx: Uint32Array.from(idx), material };
+  });
+}

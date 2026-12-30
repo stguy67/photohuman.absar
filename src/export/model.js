@@ -5,7 +5,7 @@ import { Baker } from './bake.js';
 import { Reader, surfaces, compact, rebuilt, arrange, unwrap, attribute } from './surface.js';
 import { shapes, skeleton, pack } from './rig.js';
 import { loadFingers, addFingers, raise, sleeves, inside } from './stance.js';
-import { fuller, finer } from './hands.js';
+import { fuller, finer, handsOf, spread, joined, apart } from './hands.js';
 import { grow, sheet, follows, roots, SHEET } from './cards.js';
 import { addScene, backdrop } from './blender.js';
 const { min, max, abs, hypot, round, PI } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), LIT = 'o.diffuse*o.albedo+o.specular', GAP = 5;
@@ -39,7 +39,7 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048, scene 
     /** A surface with a place in the picture for every triangle: its own coordinates where they serve, fresh ones where they overlap. at: [x, y, w, h] of the part of the picture it may use. */
     const flat = (s, w, h, own, at = [0, 0, 1, 1]) => {
       const c = compact(s.idx, s.lo), all = reader.read(s), n = c.from.length, take = (a, k, from) => { const o = new Float32Array(from.length * k); from.forEach((v, i) => { for (let j = 0; j < k; j++) o[i * k + j] = a[v * k + j]; }); return o; }; let from = c.from, idx = c.idx, uv;
-      if (own) uv = own(take(all.P, 3, from)); else {
+      if (own) uv = own(take(all.P, 3, from), take(all.U, 2, from)); else {
         const u = arrange(take(all.U, 2, from), idx, w * at[2], GAP) || unwrap(take(all.P, 3, from), idx, round(w * at[2]), round(h * at[3]), GAP); from = u.from.map(v => c.from[v]); idx = u.idx; uv = u.uv;
       }
       for (let i = 0; i < uv.length; i += 2) { uv[i] = at[0] + clamp(uv[i]) * at[2]; uv[i + 1] = at[1] + clamp(uv[i + 1]) * at[3]; } return { s, from, idx, uv, P: take(all.P, 3, from), N: take(all.N, 3, from), take };
@@ -54,7 +54,9 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048, scene 
     const ior = { extensions: { KHR_materials_ior: { ior: 1.4 } }, extras: { glow: [.0011, .00046, .00023].map(x => x * engine.params.sss) /* metres that red, green and blue light travel inside: glTF has no word for it, our Blender add-on reads it */ } }; G.json.extensionsUsed = ['KHR_materials_ior'];
     const headS = skin.find(s => s.vals.uPart === partNo('skinHead')), bodyS = skin.find(s => s.vals.uPart === partNo('skinBody')); if (bodyS) bodyS.idx = noScrap(H, bodyS.idx);
     const head = flat(headS, size, size); map.head = await bake('Skin head', 'skin', [job(head, 'o.albedo')], size, size, ior, { paint: await roots(engine, head, geoOf(head), baker.dark, rest) }); moving.push({ f: head, material: map.head, ...bound(head.from.length, geoOf(head), head.P) }); await rest(.22);
-    if (bodyS) { const f = flat(bodyS, size, size), m = await bake('Skin body', 'skin', [job(f, 'o.albedo')], size, size, ior, { ormScale: 2 }), b = bound(f.from.length, geoOf(f), f.P); meshes.push({ name: 'Skin', prims: [{ ...f, ...b, material: m }] }); } await rest(.34);
+    if (bodyS) { // the hands get a picture of their own: in that of the body a nail would be a dozen pixels wide
+      const [arms, hands] = handsOf(H, bodyS), list = []; for (const [s, name, own] of [[arms, 'Skin body'], [hands, 'Skin hands', spread]]) if (s.idx.length) { const f = flat(s, size, size, own), m = await bake(name, 'skin', [job(f, 'o.albedo')], size, size, ior, { ormScale: 2 }); list.push({ ...f, ...bound(f.from.length, geoOf(f), f.P), material: m }); } meshes.push({ name: 'Skin', prims: [joined(list)] });
+    } await rest(.34);
     // ---- mouth: painted half open, with the light that gets in between the lips then: other programs light it as if the lips were not there ----
     if (mat('mouth')) { const open = base.slice(); for (const [k, v] of [['jaw_drop', .6], ['lip_corner_puller_l', .5], ['lip_corner_puller_r', .5]]) if (k in X) open[X[k]] = v; stand(open); const s = parts('mouth')[0]; stand(base); if (s) { const f = flat(s, size / 2, size / 2); stand(open); const m = await bake('Mouth', 'mouth', [job(f, 'o.albedo*o.diffuse')], size / 2, size / 2); stand(base); moving.push({ f, material: m, still: true, ...stuck(f.from.length, headJoint) }); } } await rest(.38);
     // ---- eyes: seen from the front, which draws the iris behind the cornea on to its surface ----
@@ -81,7 +83,7 @@ async function make(engine, { onProgress = () => {}, signal, size = 2048, scene 
       for (const p of prims) { let P, N; if (p.hair) P = p.hair.shape(); else { let r = seen.get(p.s); if (!r) seen.set(p.s, r = reader.read(p.s)); P = p.take(r.P, 3, p.from); if (!p.still) N = p.take(r.N, 3, p.from); /* teeth and tongue sit in the dark: their turning light is not worth a megabyte */ } p.targets.push(moved(p, P, N, p.hair ? 5e-4 : N ? 2.5e-5 : 1e-4)); } await rest(.72 + .24 * (t + 1) / list.length);
     }
     meshes.unshift({ name: 'Face', prims, targets: list.map(s => s.name) }); stand(base); await rest(.97);
-    const all = meshes.flatMap(m => m.prims), nude = meshes.find(m => m.name === 'Skin'); for (const p of all) { for (const k of ['P', 'N']) p[k] = p[k].slice(); } if (nude) inside(bones, nude.prims[0], all.filter(p => p.top)); all.forEach(raise(bones)); if (nude && share) { const p = nude.prims[0]; fuller(bones, p); Object.assign(p, finer(bones, p)); }
+    const all = meshes.flatMap(m => m.prims), nude = meshes.find(m => m.name === 'Skin'); for (const p of all) { for (const k of ['P', 'N']) p[k] = p[k].slice(); } if (nude) inside(bones, nude.prims[0], all.filter(p => p.top)); all.forEach(raise(bones)); if (nude && share) { const p = nude.prims[0]; fuller(bones, p); Object.assign(p, finer(bones, p)); } if (nude) nude.prims = apart(nude.prims[0]);
     const low = write(G, engine, meshes, bones, list, licence); if (scene) await addScene(engine, G, low, scene, behind, rest); const blob = G.blob(); onProgress(1); return blob;
   } finally {
     H.expr.set(keep.expr); H.pose.set(keep.pose); H.root = keep.root; H.fingers.set(keep.fingers); engine.photo = false; if (dress) { dress.still = false; dress.cover(); } if (rings) rings.jolt = true; if (!gl.isContextLost()) { reader.dispose(); baker.dispose(); H.update(); eyes?.update?.(engine, 0); H.update(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); } engine.reset = true; engine.prevVP = null;
