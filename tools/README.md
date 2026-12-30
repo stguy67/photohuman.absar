@@ -43,6 +43,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `photo/bake_gnm.py`, `photo/convert_glr.py` | `assets/photo/*`: the parts of GNM and the face networks that run in the browser |
 | `convert_nedo.py` | `assets/cloth/nedo.bin`: the network that moves the cloth, from the file `public/nedo-48.bin` of [three-drape](https://github.com/serdarozturk/three-drape) |
 | `people/*` | `assets/people/*`: the built-in people |
+| `people/make_portraits.mjs` | nothing yet: it makes test portraits in `portrait-tests/`, to find better source pictures, see [below](#the-built-in-people) |
 | `blender/photohuman_import.py` | nothing: it is the add-on that opens people saved with "Save as 3D model" in Blender, see [`blender/README.md`](blender/README.md). The app links to it, so it is published with the site |
 | `shot.mjs` | a still of the app without a window, for tests; ends with an error when a part did not load |
 | `check_src.mjs` | nothing: it finds files in `src/` that import something that is not there |
@@ -76,9 +77,23 @@ To check a description, `bake_rooms.py <id> --look <folder>` draws it over the p
 python3 tools/people/bake_person.py mei tools/people/source/mei_a.npz tools/people/source/mei_front.png
 ```
 
+To try another image model for such portraits, `people/make_portraits.mjs` asks the app of MiniMax H3 Image on Hugging Face for one portrait of an invented man like Samuel. It needs only Node 18 or newer and a Hugging Face token of yours, read from `HF_TOKEN`. The token goes to this app and is saved nowhere.
+
+```bash
+node tools/people/make_portraits.mjs
+```
+
+The picture goes into `portrait-tests/` in the root of the repository, which git ignores. Each run uses a new seed; it is in the file name.
+
+`people/references/` holds eight portraits made with the same app, and each of these people from four sides, as better starting pictures for the people in the app, with their prompts and seeds. Mei and Ingrid are made from two of them, see the [note beside them](people/references/README.md).
+
 The fourteen people behind the Random button (`more` in `cast.json`) came out of the app's own photo code (`src/photo/`), from portraits of people who do not exist; `people/more.py` turns its result into `assets/people/<id>/`, and their hair, build and clothes were set by hand. Seven of them have small stains, scars and strokes taken out of their skin pictures by `people/clean.py <in> <out> [ids]`, at places written down in it (already done, never twice).
 
-Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. Three faces were touched up afterwards: `people/retouch.py <in> <out>` (Samuel, Tomas, Ingrid), then `people/relax.py <in> <out>` (Samuel, Tomas; `WHO=tomas` for one of them). Both take a folder of people and a folder for the result. Run them once on a fresh bake, never twice; without names, `retouch.py` does all three, so add the id of the face you baked again (`retouch.py <in> <out> tomas`). `people/thumbs.mjs` makes the little portraits and comes last.
+Then run `people/cast.py`, which writes names and looks from `cast.json` into `index.json`. `far` and `pitch` there say how far away the camera of the photo was and how far the head looks down past it, as with anybody made from a photo ([docs/PHOTO.md](../docs/PHOTO.md)).
+
+**Mei and Ingrid** came out of the photo code as well, from `people/references/mei.jpg` and `ingrid.jpg`: `python3 tools/people/more.py <folder> mei=mei ingrid=ingrid`. Their hair, lips, build and clothes were then set by hand in `cast.json`, starting from what the photo code had read. `people/touch.py <in> <out>` then gave Ingrid's brows their red (already done, never twice). The older faces of the two are still in `people/source/`.
+
+Three faces were touched up afterwards, among them the Ingrid of before: `people/retouch.py <in> <out>` (Samuel, Tomas, Ingrid), then `people/relax.py <in> <out>` (Samuel, Tomas; `WHO=tomas` for one of them). Both take a folder of people and a folder for the result. Run them once on a fresh bake, never twice; without names, `retouch.py` does all three, so add the id of the face you baked again (`retouch.py <in> <out> tomas`). `people/thumbs.mjs` makes the little portraits and comes last.
 
 `people/retouch.py --mend <in> <out> [ids]` is a second, separate job and already done: it took leftovers of brows, lashes, stubble and shadows out of the present pictures, at places written down in `mend()`. A fresh bake has few of them, so look before you use any of it there; keep the pictures of before, because a second run on finished ones changes them again.
 

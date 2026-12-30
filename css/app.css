@@ -208,6 +208,8 @@ button.chance{display:block}
 .about .btns{gap:6px}.about .btns button{padding-inline:8px;flex:1 1 auto}
 input.text{width:100%;min-height:var(--row);border:1px solid var(--line);border-radius:var(--r);background:#161615;padding:4px 10px}
 input.text:focus{border-color:#6b6a65;outline:none}
+/* right after somebody was made from a photo */
+.adjust{margin-bottom:14px;padding:2px 12px 10px;border-radius:12px;background:var(--raise);--bg:var(--raise)}.adjust .group{padding-top:6px}.adjust .shut{margin-block:-3px}
 /* how close a person comes to the photo */
 .likeness{display:grid;font-size:12px;line-height:1.35}.likeness :is(.switch,.switch small,.note,button){font-size:12px}.likeness .switch i{width:26px;height:16px}.likeness .switch i::after{width:10px;height:10px}.likeness .switch[aria-checked=true] i::after{transform:translateX(10px)}.lbody{display:grid;gap:8px;padding-top:8px}.lbody:empty{display:none}.lbody:focus{outline:none} /* only where the keyboard lands when a button goes away */
 .lstep{display:flex;justify-content:space-between;gap:10px}.lcount,.score{font-variant-numeric:tabular-nums}.lcount{color:var(--dim)}

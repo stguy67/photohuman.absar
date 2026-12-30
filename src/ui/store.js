@@ -80,7 +80,7 @@ export class Store {
   }
   /** The person as they started, without a step in the history; what is saved or pasted goes on top of that. */
   plain() { for (const k in this.base.p) if (this.personal(k) && !same(this.get(k), this.base.p[k])) this.raw(k, this.base.p[k]); for (const g of ['face', 'body']) for (const k in this.base[g]) this.raw(`${g}:${k}`, this.base[g][k]); }
-  def(k) { return k.startsWith('face:') ? this.base.face[k.slice(5)] ?? 0 : k.startsWith('body:') ? this.base.body[k.slice(5)] ?? 0 : this.base.p[k]; }
+  def(k) { return k.startsWith('face:') ? this.base.face[k.slice(5)] ?? 0 : k.startsWith('body:') ? this.base.body[k.slice(5)] ?? 0 : k in this.virtual ? this.virtual[k].def : this.base.p[k]; }
   changed(k) { const d = this.def(k); return d !== undefined && !same(d, this.get(k)); }
   reset(keys) { const c = {}; for (const k of keys) if (this.changed(k)) c[k] = this.def(k); if (Object.keys(c).length) this.batch(c); }
 

@@ -2,7 +2,7 @@
 import { h, clamp, quarters } from './dom.js';
 import { startWorker } from '../photo/worker.js';
 /** Raise this when people are drawn or measured in another way: numbers from before then count as old. */
-const EDITION = 1, KEEP = 4, TICK = 250, QUIET = 960; // KEEP: numbers kept with a person, for as many looks; QUIET: looks at the worker (every TICK ms) without a sign of life after which it is given up
+const EDITION = 2, KEEP = 4, TICK = 250, QUIET = 960; // KEEP: numbers kept with a person, for as many looks; QUIET: looks at the worker (every TICK ms) without a sign of life after which it is given up
 const PARTS = { match: 'Face match', shape: 'Face shape', features: 'Eyes, brows, nose, mouth', hair: 'Hair outline', haircolour: 'Hair color', detail: 'Lines and folds' };
 const STEP = { load: 'Loading the face comparison', find: 'Finding the face in the photo', person: 'Getting the person ready', photo: 'Reading the photo', draw: 'Drawing the person as in the photo', compare: 'Comparing the two' };
 const MEANS = '100% is a second photo taken at the same moment, 0% an average stranger; most people reach 45 to 80%. It judges only the side the photo shows, not skin tone.';
@@ -19,7 +19,7 @@ const sign = t => { let a = 0x9E3779B9, b = 0x41C6CE57; for (let i = 0; i < t.le
 const pc = v => `${Math.max(0, Math.round(v))}%`;
 
 export function createLikeness({ engine: E, store: S, app, el }) {
-  const P = E.people, box = h('div.lbody', { tabIndex: -1 }), said = h('p.quiet', { role: 'status', 'aria-live': 'polite' }), failed = new Map(); let run = null, shown = ''; el.append(box, said);
+  const P = E.people, box = h('div.lbody', { tabIndex: -1 }), said = h('p.quiet', { role: 'status', 'aria-live': 'polite' }), failed = new Map(), last = new Map() /* the look whose number was on screen last, for each person */; let run = null, shown = ''; el.append(box, said);
   const input = h('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, id: 'likenessphoto', 'aria-label': 'Photo', onchange: () => { const f = input.files[0], e = mine(); input.value = ''; if (f && e) start(e, { file: f }); } }); el.append(input);
   const mine = () => P.list.find(x => x.local && x.id === P.current?.id);
   /** Sign of everything the number depends on. Body and clothes are not judged, so changing them leaves it as it is. */
@@ -55,7 +55,7 @@ export function createLikeness({ engine: E, store: S, app, el }) {
   function view(e, now, bad) {
     if (!e) return [note(P.list.some(x => x.local) ? 'Pick somebody made from a photo to see it. The others have none.' : 'Add a photo to see it. The people here have none.')];
     if (run) { const bar = h('i'), t = h('span'), n = h('span.lcount', { 'aria-hidden': 'true' }); run.show = () => { const s = run.step === 'load' && run.got ? `${STEP.load}, ${Math.min(31, run.got / 1e6).toFixed(0)} of 31 MB` : STEP[run.step], c = `${Math.floor(run.at * 100)}%`; if (t.textContent !== s) t.textContent = s; if (n.textContent !== c) n.textContent = c; bar.style.transform = `scaleX(${run.at})`; pbar.setAttribute('aria-valuenow', Math.round(run.at * 100)); quarter(run.at, STEP[run.step]); }; const pbar = h('div.bar', { role: 'progressbar', 'aria-label': 'Measuring the likeness', 'aria-valuemin': 0, 'aria-valuemax': 100 }, bar); return [h('p.lstep', null, t, n), pbar]; }
-    const L = e.likeness || [], x = now || L[0], photo = P.photo(e.id), again = photo ? btn(bad || !L.length ? 'Try again' : 'Measure again', () => start(e, photo)) : btn('Add the photo again', pick);
+    const L = e.likeness || [], x = now || L.find(x => x.look === last.get(e.id)) || L[0], photo = P.photo(e.id), again = photo ? btn(bad || !L.length ? 'Try again' : 'Measure again', () => start(e, photo)) : btn('Add the photo again', pick);
     if (bad) return [note(SAY[bad.code][0]), ...(!photo || SAY[bad.code][1] ? [again] : [])];
     if (x) return [result(x, !now), ...(x.rough ? [note('The light in this photo is hard to copy, so take the number with care.')] : []), ...(now ? [] : [...(photo ? [] : [note(AGAIN)]), again])];
     return photo ? [note('Starts in a moment.')] : [note(AGAIN), again];
@@ -64,7 +64,7 @@ export function createLikeness({ engine: E, store: S, app, el }) {
   function put(L) { const f = box.contains(document.activeElement); box.replaceChildren(...L); if (f) (box.querySelector('button') || box).focus({ preventScroll: true }); }
   function draw() {
     const on = app.saved.likeness; if (run && on) { if (!run.show) { shown = 'run'; put(view(mine())); } return run.show?.(); }
-    const e = on && mine(), key = e && look(), now = e && (e.likeness || []).find(x => x.look === key), f = e && failed.get(e.id), bad = f && !now && (f.look === key || !e.likeness?.length) ? f : null, k = !on ? '' : JSON.stringify([e?.id, key, now, bad?.code, e?.likeness?.length, !!(e && P.photo(e.id)), P.list.some(x => x.local)]); if (k === shown) return; shown = k; said.textContent = ''; /* or a number that is no longer true would still be read out */ put(on ? view(e, now, bad) : []);
+    const e = on && mine(), key = e && look(), now = e && (e.likeness || []).find(x => x.look === key), f = e && failed.get(e.id), bad = f && !now && (f.look === key || !e.likeness?.length) ? f : null, k = !on ? '' : JSON.stringify([e?.id, key, now, bad?.code, e?.likeness?.length, !!(e && P.photo(e.id)), P.list.some(x => x.local)]); if (k === shown) return; shown = k; if (now) last.set(e.id, key); said.textContent = ''; /* or a number that is no longer true would still be read out */ put(on ? view(e, now, bad) : []);
   }
   return {
     /** Called often while the People tab is open: shows what there is, and measures somebody new on its own when nothing else is going on. */
