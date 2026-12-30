@@ -127,7 +127,7 @@ void surface(inout Out o){
  /* ---- colour ---- */
  vec3 alb,rim=textureLod(tAlb,TUV(vec2(su,.062)),5.).rgb;float edge=head?1.-smoothstep(.0,.05,rimD):1.;
  if(head)alb=mix(uLayB.y<.26?noBrows(texture(tAlb,TUV(vUV)).rgb,TUV(vUV)):texture(tAlb,TUV(vUV)).rgb,rim,1.-smoothstep(.0,.012,rimD));else alb=mix(rim,uMean,smoothstep(.0,.13,rimD)*.9);
- vec3 p3=vRest;float n1=vnoise(p3*46.),n2=vnoise(p3*vec3(150.,120.,150.)+9.),n3=vnoise(p3*17.+3.);float uneven=mix(.35,.45,edge),plain=uS2.z;
+ vec3 p3=vRest;float n1=vnoise(p3*46.),n2=vnoise(p3*vec3(150.,120.,150.)+9.),n3=vnoise(p3*17.+3.);float uneven=mix(.35,.26,edge),plain=uS2.z;
  float mask=1.-uS2.w*.45; /* blood shows less through dark skin */
  float hb=((n1-.5)*.16+(n2-.5)*.13)*max(uneven,plain)+(head?0.:(n3-.5)*.03*smoothstep(.0,.05,rimD)),ml=((n3-.5)*(head?.10:mix(.10,.05,smoothstep(.0,.05,rimD)))+(n2-.5)*.05)*max(uneven,plain);
  hb+=vB.y*(.34*plain+1.0*uS2.y+.12*uS0.y)-.05*plain;
@@ -167,7 +167,9 @@ void surface(inout Out o){
   fz+=E/PI*sh[i]*saturate(ng*.75+.25);up_+=E/PI*saturate(dot(chestN,L));}
  if(head)dif+=up_*mix(uMean,vec3(luma(uMean)),.85)*vec3(.94,1.,1.08)*.60*(1.-open_)*smoothstep(.15,-.65,Ng.y)*(1.-pit)*(1.-sock)*smoothstep(1.60,1.53,vRest.y);
  {float neck=smoothstep(1.33,1.39,vRest.y)*smoothstep(1.54,1.46,vRest.y);if(neck>0.)dif+=up_*mix(uMean,vec3(luma(uMean)),.75)*(.22+.58*(1.-hairA))*neck*saturate(.6-.6*Ng.y)*smoothstep(-.7,.2,dot(Ng,mat3(uHeadM)[2]))*(1.-sock);} /* chest and collar light the neck from the front; most of it counts below a beard, which is no lid: light also comes through and round it */
- vec3 R=reflect(-V,Ns);float hz=saturate(1.+1.4*dot(R,Ng));hz*=hz*sq(saturate(vW.w+dot(vW.xyz,R)));vec3 S1=envSpecular(R,rA)*(F0*e1.x+e1.y),S2=envSpecular(R,rB)*(F0*e2.x+e2.y);
+ vec3 R=reflect(-V,Ns);float hz=saturate(1.+1.4*dot(R,Ng));hz*=hz*sq(saturate(vW.w+dot(vW.xyz,R)));
+ if(head&&uS2.z<1.&&uLipX.y>uLipX.x&&abs(vRest.x)<.07){ /* seen from the side, the rim of the cheek mirrors what is behind it: that is the nose and the lips, not the bright room. Where the ray meets the middle of the head, is it inside the profile? */
+  vec3 r=R*mat3(uHeadM);float t=-vRest.x/(abs(r.x)>1e-3?r.x:1e-3);vec2 q=vRest.yz+r.yz*t-uLipO.yz;float n=(q.x-.033)/.020,in_=step(0.,t)*smoothstep(.003,.010,abs(vRest.x))*smoothstep(.10,.07,t)*smoothstep(.045,-.004,q.y+.010-.021*exp(-n*n))*smoothstep(-.06,-.03,vRest.y-uLipO.y)*smoothstep(-.07,-.05,vRest.z-uLipO.z)*(1.-uS2.z);hz*=1.-.92*in_;fz*=1.-.7*in_;}vec3 S1=envSpecular(R,rA)*(F0*e1.x+e1.y),S2=envSpecular(R,rB)*(F0*e2.x+e2.y);
  spc+=mix(S1,S2,mixB)*level*specOcc(NoVg,aoS,rA)*specShadow(R,rA,sh)*hz*mix(hairA,1.,.3)*(sock>.01?mix(1.,open_,sock):1.);
  fz+=envDiffuse(normalize(Ng+V*.3+vW.xyz*.6))*ao*hairA;spc+=fz*rimF*.11*mix(vec3(1),alb/max(luma(alb),.02),.45)*mix(.05,1.,sqrt(luma(alb)));
  dif*=(1.-(F0*e1.x+e1.y)*level)*(1.-.82*pit);spc*=1.-.9*pit;
