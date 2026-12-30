@@ -85,7 +85,7 @@ node tools/people/make_portraits.mjs
 
 The picture goes into `portrait-tests/` in the root of the repository, which git ignores. Each run uses a new seed; it is in the file name.
 
-`people/references/` holds eight portraits made with the same app, as better starting pictures for the people in the app, with their prompts and seeds. They are not used yet and have a licence of their own, with limits: see the [note beside them](people/references/README.md).
+`people/references/` holds eight portraits made with the same app, as better starting pictures for the people in the app, with their prompts and seeds. They are not used yet, see the [note beside them](people/references/README.md).
 
 The fourteen people behind the Random button (`more` in `cast.json`) came out of the app's own photo code (`src/photo/`), from portraits of people who do not exist; `people/more.py` turns its result into `assets/people/<id>/`, and their hair, build and clothes were set by hand. Seven of them have small stains, scars and strokes taken out of their skin pictures by `people/clean.py <in> <out> [ids]`, at places written down in it (already done, never twice).
 
