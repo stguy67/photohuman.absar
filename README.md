@@ -18,7 +18,7 @@
 
 | From a photo | Everyone has their own build |
 |---|---|
-| ![A made-up test photo and the person made from it](docs/media/from-photo.jpg) | ![Five people of different heights and builds side by side](docs/media/cast.jpg) |
+| ![Mei, made from the small photo in the corner](docs/media/from-photo.jpg) | ![Five people of different heights and builds side by side](docs/media/cast.jpg) |
 
 | Hair and earrings that move | Clothes that swing and fold |
 |---|---|
@@ -28,7 +28,7 @@
 
 | The app in 30 seconds | How a person comes together in 15 seconds |
 |---|---|
-| [![Play the demo: it opens with Samuel, who turns to you and smiles](docs/media/demo.jpg)](https://super3.github.io/photohuman/docs/media/demo.mp4) | [![Play the layers: base mesh, fitted shape, skin relief, skin, eyes, hair, clothing, light](docs/media/layers.jpg)](https://super3.github.io/photohuman/docs/media/layers.mp4) |
+| [![Play the demo: it opens with Mei, who turns to you and smiles](docs/media/demo.jpg)](https://super3.github.io/photohuman/docs/media/demo.mp4) | [![Play the layers: Mei comes together from base mesh, fitted shape, skin relief, skin, eyes, hair, clothing and light](docs/media/layers.jpg)](https://super3.github.io/photohuman/docs/media/layers.mp4) |
 
 ## Run it
 
