@@ -17,23 +17,23 @@ export function evenLight(e, hair = false, shade = hair) {
 }
 export class Baker {
   constructor(engine) { this.engine = engine; this.progs = new Map(); const gl = engine.gl, t = this.dark = { tex: gl.createTexture(), target: gl.TEXTURE_CUBE_MAP }; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(t.target, t.tex); for (let i = 0; i < 6; i++) gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255])); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(t.target, p, gl.NEAREST); this.down = new Program(gl, 'export/down', FULL_VS, DOWN); this.up = new Program(gl, 'export/up', FULL_VS, UP); }
-  /** look: GLSL for the colour, made from Out o. flat: look at every point from the front (+z) instead of straight down on the surface, for what bends the view, as an eye does. */
-  _prog(m, look, flat) {
-    const key = m.name + look + flat; let p = this.progs.get(key); if (p) return p; const e = this.engine, { vertex, fragment, defines, STRUCT } = m.prog.SHADE.src;
+  /** look: GLSL for the colour, made from Out o. flat: look at every point from the front (+z) instead of straight down on the surface, for what bends the view, as an eye does. calm: no normals that lean far over. */
+  _prog(m, look, flat, calm) {
+    const key = m.name + look + flat + calm; let p = this.progs.get(key); if (p) return p; const e = this.engine, { vertex, fragment, defines, STRUCT } = m.prog.SHADE.src;
     p = new Program(e.gl, `export/${m.name} picture`, `${e.prefix}${VERTEX}\n${vertex}\nlayout(location=7) in vec2 aAt;out vec3 vP,vN;out vec2 vUV;out vec4 vC,vQ;void main(){vec3 Q;geometry(vP,vN,Q,vUV);vC=vQ=vec4(0,0,0,1);gl_Position=vec4(aAt*2.-1.,0.,1.);}`,
       `${e.prefix}vec4 atCam;\n#define uCam atCam\nin vec3 vP,vN;in vec2 vUV;in vec4 vC,vQ;\n${STRUCT}layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;\n${fragment.replace(/gl_FrontFacing/g, 'true')}
 void main(){vec3 dx=dFdx(vP),dy=dFdy(vP),n=normalize(vN);atCam=vec4(vP+${flat ? 'vec3(0,0,1)' : 'n'},1./max(sqrt(length(cross(dx,dy))),1e-6));Out o;o.diffuse=vec3(0);o.sss=0.;o.specular=vec3(0);o.albedo=vec3(1);o.N=n;o.rough=.5;o.open=1.;surface(o);
- vec3 T=normalize(dx-n*dot(n,dx)+1e-12),B=cross(n,T);if(dot(B,dy)>0.)B=-B;vec3 q=vec3(dot(o.N,T),dot(o.N,B),max(dot(o.N,n),.05));q=normalize(q);
+ vec3 T=normalize(dx-n*dot(n,dx)+1e-12),B=cross(n,T);if(dot(B,dy)>0.)B=-B;vec3 q=vec3(dot(o.N,T),dot(o.N,B),max(dot(o.N,n),.05));q=normalize(q);${calm ? 'q=normalize(mix(vec3(0,0,1),q,smoothstep(.6,.88,q.z)));' : ''}
  o0=vec4(toSRGB(clamp(${look},0.,1.)),1);o1=vec4(q*.5+.5,1);o2=vec4(saturate(o.open),saturate(o.rough),0,1);}`, { SHADE: 1, PICTURE: 1, ...defines }); this.progs.set(key, p); return p;
   }
-  /** jobs: [{mesh: from rebuilt(), surface, look, flat}], all into one set of pictures w by h. Returns {color, normal, orm} as Blobs. rest: called between pieces of work, may throw. paint(context, size): draws on the finished colour picture, paint.gloss on that for occlusion and roughness. */
+  /** jobs: [{mesh: from rebuilt(), surface, look, flat, calm}], all into one set of pictures w by h. Returns {color, normal, orm} as Blobs. rest: called between pieces of work, may throw. paint(context, size): draws on the finished colour picture, paint.gloss on that for occlusion and roughness. */
   async bake(jobs, w, h, { rest = async () => {}, quality = .92, ormScale = 1, paint } = {}) {
     const e = this.engine, gl = e.gl, F = ['RGBA8', 'RGBA8', 'RGBA8'], rt = target(gl, w, h, F), low = []; let out = null;
     try {
       gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fb); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       for (let y = 0; y < h; y += TILE) for (let x = 0; x < w; x += TILE) {
         evenLight(e); const sh = { ...e.shared(), tEnvSpec: this.dark, tAO: e.white }; gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fb); gl.viewport(0, 0, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, TILE, TILE); for (const c of [gl.CULL_FACE, gl.DEPTH_TEST, gl.BLEND]) gl.disable(c);
-        for (const j of jobs) { const m = j.surface.material, p = this._prog(m, j.look, j.flat).use(sh); p.set(m.uniforms(e, 'SHADE')).set(j.surface.vals); gl.bindVertexArray(j.mesh.vao); gl.drawElements(gl.TRIANGLES, j.mesh.count, gl.UNSIGNED_INT, 0); } gl.bindVertexArray(null); gl.disable(gl.SCISSOR_TEST); await rest();
+        for (const j of jobs) { const m = j.surface.material, p = this._prog(m, j.look, j.flat, j.calm).use(sh); p.set(m.uniforms(e, 'SHADE')).set(j.surface.vals); gl.bindVertexArray(j.mesh.vao); gl.drawElements(gl.TRIANGLES, j.mesh.count, gl.UNSIGNED_INT, 0); } gl.bindVertexArray(null); gl.disable(gl.SCISSOR_TEST); await rest();
       }
       // colours run on past the edges of every piece, so nothing foreign shows at a cut or in smaller copies of the picture
       const steps = [rt]; for (let s = rt; s.w > 1 || s.h > 1;) { const d = target(gl, Math.max(1, s.w + 1 >> 1), Math.max(1, s.h + 1 >> 1), F, { filter: 'linear' }); low.push(d); fullscreen(gl, this.down, d, inputs('t', s)); steps.push(s = d); }
