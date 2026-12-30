@@ -60,7 +60,7 @@ async function closer(source, photo, face) {
 /** A fit found in such a part, as it lies in the whole photo. */
 const whole = (fit, { of }, photo) => { const k = of[0] / photo.width; return { ...fit, size: [photo.width, photo.height], K: fit.K.map((v, i) => (i > 1 ? v + of[i] : v) / k), lm2d: fit.lm2d.map((v, i) => (v + of[2 + i % 2]) / k) }; };
 /** The numbers of a fit that say how the head stands in the photo: 3 KB instead of 600. rebuild() in fit.js makes the head from them again. */
-export const essence = ({ identity, expression, rotations, translation, K, size, yaw, base }, whole) => ({ identity, expression, rotations, translation, K, size, yaw, ...(whole && { base }) });
+export const essence = ({ identity, expression, rotations, translation, wing, K, size, yaw, base }, whole) => ({ identity, expression, rotations, translation, wing, K, size, yaw, ...(whole && { base }) });
 /** The faces somebody can be made from, largest first: not those far behind, and none that is too small. */
 const large = f => Math.sqrt(f.box[2] * f.box[3]), usable = (faces, photo) => faces.filter(f => large(f) > large(faces[0]) * .3 && large(f) >= SMALL * photo.scale /* the file counts, not our copy of it */);
 /** How everybody stands in a photo who can be picked in it, fitted as fromPhoto() does it but without making anybody: [{ which, fit, ...what known(fit, picture) answers }], to find somebody again who was made from it earlier. Once known() is sure (1), the others are not looked at. */
