@@ -8,6 +8,8 @@ const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint1
 export function unpack(meta, buf) {
   const o = {}; for (const [k, a] of Object.entries(meta.arrays)) { const n = a.shape.reduce((x, y) => x * y, 1), r = new T[a.dtype](buf, a.off, n); if (a.scale) { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = r[i] * a.scale; o[k] = f; } else o[k] = r; } return o;
 }
+/** Metres by which shoulders and arms stand further forward than on the template, whose upper arms are flush with its back. With it the line from the seventh neck vertebra to the shoulder drops as steeply as on people at ease (about 50 degrees). */
+const FORE = .027;
 /** The feet stay where they stand while the hips move; what lies between goes along the more, the higher it is. y: height at rest, i and w: joints and weights. Gives what to add to the matrix of the joints. */
 export const STAND = `uniform mat4 uJ[16]; uniform vec2 uLegs; mat4 stand(float y,uvec4 i,vec4 w){return (1.-clamp((y-uLegs.x)*uLegs.y,0.,1.))*dot(w,vec4(equal(i,uvec4(0))))*(mat4(1.)-uJ[0]);}\n`;
 const FS_SKIN = `uniform sampler2D tRest,tWgt; uniform usampler2D tIdx; uniform vec3 uHand; out vec4 o; ${STAND}
@@ -119,6 +121,7 @@ export class Human {
     const eyeMove = [[0, 0, 0], [0, 0, 0]]; const ev = [this._eyeVerts(0), this._eyeVerts(1)];
     D.bodySliders.forEach((n, s) => { const w = this.amount(n); if (!w) return; const o = s * nBody * 3; for (let i = 0; i < nBody * 3; i++) rest[i] += w * a.bodyDelta[o + i]; for (let j = 0; j < 48; j++) this.joints[j] += w * a.bodyJoint[s * 48 + j]; });
     this.mixed().forEach((w, s) => { if (!w) return; const I = a.mixIdx, D = a.mixDelta, o = s * I.length; for (let i = 0; i < I.length; i++) rest[I[i] * 3 + 2] += w * D[o + i]; });
+    const G = this._girdle ||= this._arms(); for (let i = 0; i < nBody; i++) rest[i * 3 + 2] += FORE * G[i]; for (const s of ['left', 'right']) for (const [n, w] of [['shoulder', .3], ['arm', 1], ['elbow', 1], ['hand', 1]]) this.joints[this.jointIndex[s + '_' + n] * 3 + 2] += FORE * w;
     for (let e = 0; e < 2; e++) { const c = eyeMove[e]; for (const v of ev[e]) for (let k = 0; k < 3; k++) c[k] += (rest[v * 3 + k] - this.personBase[v * 3 + k]) / ev[e].length; this.eyes[e] = [0, 1, 2].map(k => this.personEyes[e][k] + c[k]).concat(this.personEyes[e][3]); const j = 6 + e; for (let k = 0; k < 3; k++) this.joints[j * 3 + k] = this.eyes[e][k]; }
     for (const g of this.extras) {           // garments follow the body's shape change; left alone when nothing they lie on has moved, e.g. while a face slider is dragged
       const U = g.near ||= Uint16Array.from(new Set(g.bindIdx)), seen = g.seen ||= new Float32Array(U.length * 3).fill(9); let far = false; for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) if (Math.abs(rest[U[i] * 3 + k] - seen[i * 3 + k]) > 4e-5) far = true; if (!far) { if (g.flat) rest.set(g.flat, g.off * 3); continue; } for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) seen[i * 3 + k] = rest[U[i] * 3 + k];
@@ -129,6 +132,11 @@ export class Human {
     for (let i = 0; i < this.nGeo; i++) { this.cur[i * 4] = rest[i * 3]; this.cur[i * 4 + 1] = rest[i * 3 + 1]; this.cur[i * 4 + 2] = rest[i * 3 + 2]; }
     const gl = this.gl; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); const h = Math.ceil(this.nGeo / W); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, h, gl.RGBA, gl.FLOAT, this.cur.subarray(0, h * W * 4));
     this.dirtyShape = false; this.shapeVersion = (this.shapeVersion | 0) + 1; this._lids();
+  }
+  /** How much of a body vertex belongs to the shoulders and arms, evened out so that chest and back give way gradually. */
+  _arms() {
+    const { ring: R, skinIdx: I, skinWgt: W } = this.a, n = this.nBody, own = this.meta.joints.map(j => /shoulder|arm|elbow|hand/.test(j)); let a = new Float32Array(n), b = new Float32Array(n); for (let i = 0; i < n; i++) for (let k = i * 4; k < i * 4 + 4; k++) if (own[I[k]]) a[i] += W[k] / 255;
+    for (let r = 0; r < 12; r++) { for (let i = 0; i < n; i++) { let s = 0; for (let k = i * 8; k < i * 8 + 8; k++) s += a[R[k]]; b[i] = (a[i] + s / 8) / 2; } [a, b] = [b, a]; } return a;
   }
   _eyeVerts(e) { const k = '_ev' + e; if (this[k]) return this[k]; const m = e ? 'eyeInR' : 'eyeInL', s = new Set(); for (const r of this.a['idx_' + m]) s.add(this.a.rGeo[r]); return this[k] = [...s]; }
   _lids() {                                  // eyelid vertices that must never pass through the eyeball

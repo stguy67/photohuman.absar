@@ -22,7 +22,7 @@ async function peek(blob) {
     } else if (m >= 0xC0 && m <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(m)) { r.h = v.getUint16(o + 5); r.w = v.getUint16(o + 7); break; } else if (m === 0xDA) break; o += 2 + len;
   } return r;
 }
-const bodyOf = (body, figure) => body?.neckSize == null ? body : { ...body, neckSize: Math.min(1, Math.max(-1, body.neckSize - figure * 3.2 / 3)) }; // the figure changes the neck as well (tools/bodyshape.py: 3.2 cm, the slider 3): together they give the neck of the photo
+const bodyOf = (body, figure) => body?.neckSize == null ? body : { ...body, neckSize: Math.min(1, Math.max(-1, body.neckSize - figure * 2.2 / 3)) }; // the figure changes the neck as well (tools/bodyshape.py: 2.2 cm, the slider 3): together they give the neck of the photo
 const canvas = (w, h) => typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
 /** File | Blob | ImageBitmap -> Photo: upright, sRGB, longest side at most 2048; `scale` = its pixels per pixel of the file.
  *  part: [x, y, width, height] in pixels of the file: only this part, as sharp as the file has it. `of` = [width, height, x, y]: the whole picture at this scale, and where the part lies in it. */

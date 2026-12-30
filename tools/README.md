@@ -31,6 +31,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 |---|---|
 | `bake_geometry.py` (with `bodykit.py`, `bodyshape.py`, `rimfade.py`, `gnmio.py`) | `assets/human.*`: mesh, skeleton, expressions, face and body sliders. It also writes `models/gnm/bake_aux.npz`, which `bake_skin.py body` and `people/shape.py` need |
 | `bodymix.py` | adds to `assets/human.*` the shapes that belong to several sliders together: a man's chest, also a heavy and a strong one. Its tables are centimetres at given places; it needs only numpy and scipy, changes nothing else in the files and may be run again at any time. `bake_geometry.py` runs it by itself |
+| `proportions.py` | body proportions held against people measured with a tape (ANSUR II), without the GNM models: `figure` sets how far apart the `figure` slider puts a man's and a woman's shoulders and neck (a full `bake_geometry.py` has it already, from `bodyshape.py`), `person <id> …` the size of one person's head and the length of the neck. After `people/shape.py` has made Mei again: `proportions.py person mei .96 10 6`, then `people/cast.py` |
 | `finger_joints.py` | `assets/fingers.bin`: the finger joints that "Save as 3D model" adds to the skeleton |
 | `nails.py` | the numbers in `NAILS` and `KNUCKLES` in `src/materials/skin.js`: where the fingernails and the folds over the finger joints lie. Needs `assets/fingers.bin` |
 | `bake_skin.py`, `bake_eyes.py`, `bake_teeth.py` | `assets/tex/skin_*`, `eye_*`, `mouth_*` |

@@ -59,20 +59,20 @@
     "topColor": "#4a4b4e"
    },
    "body": {
-    "height": -0.302,
+    "height": -0.32,
     "weight": -0.48,
     "muscle": -0.04,
     "figure": -1,
-    "shoulders": -0.08,
+    "shoulders": 0.2,
     "chest": 0.14,
     "waist": 0.16,
     "hips": -0.36,
     "arms": 0.13,
     "legs": -0.28,
-    "neckSize": -0.1
+    "neckSize": 0.6
    }
   },
-  "far": 0.957,
+  "far": 0.919,
   "pitch": 8.4
  },
  {
@@ -632,7 +632,7 @@
     "muscle": -0.65,
     "figure": 0.85,
     "bust": -0.15,
-    "shoulders": -0.29,
+    "shoulders": -0.09,
     "chest": -0.03,
     "waist": 0.17,
     "hips": -0.18,
