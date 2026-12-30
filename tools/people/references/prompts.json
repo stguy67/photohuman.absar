@@ -1,0 +1,68 @@
+{
+  "model": "MiniMax H3 Image",
+  "app": "https://huggingface.co/spaces/MiniMaxAI/minimax-h3-image",
+  "settings": {
+    "images": null,
+    "aspect": "3:4",
+    "resolution": "8 MP",
+    "enhance": false
+  },
+  "people": [
+    {
+      "name": "Jun",
+      "age": 21,
+      "file": "jun.jpg",
+      "seed": 1894834750,
+      "prompt": "Studio identification photograph, straight-on head and neck shot of one adult, a 21 year old Korean man with an ordinary, individual face, not a model. His age is clearly visible: he looks exactly 21 years old. He has thick straight black hair, short at the sides and a little longer on top, brushed off the forehead. A young adult face with smooth skin, no wrinkles at all, a few faint blemishes on the cheeks, fine pores on the nose, clean-shaven with hardly any beard shadow. His head fills about 62 percent of the frame width, centered, with the whole head visible and clear space above the hair and on both sides. He faces the camera directly with the head level and both ears equally visible. The forehead and eyebrows are relaxed, the eyes are open and looking into the lens. The lips are closed in a very slight, gentle smile, just a little more than neutral, no teeth. No glasses, no jewelry, no makeup. He wears a plain dark grey crew neck T-shirt. Behind is a smooth, evenly lit, plain light gray studio wall. Large soft light sources on both sides and in front give even exposure across the whole face; cross-polarized light, so the skin is completely matte with no shine, no highlights and no oil. Medium format camera at eye level, 100mm lens, f/11, everything from the nose to the ears in sharp focus, accurate natural color. True skin texture with fine irregular pores, slightly uneven tone and small natural marks, no retouching. No text, no watermark."
+    },
+    {
+      "name": "Ama",
+      "age": 22,
+      "file": "ama.jpg",
+      "seed": 48153077,
+      "prompt": "Studio identification photograph, straight-on head and neck shot of one adult, a 22 year old Ghanaian woman who is naturally beautiful: a harmonious, well proportioned and individual face with bright, clear, open eyes and healthy skin. Her age is clearly visible: she looks exactly 22 years old. Her natural tightly coiled black hair is pulled back into a neat low puff, away from the ears, with a neat hairline. High cheekbones, a gently tapered jaw, large almond shaped dark brown eyes with natural lashes, softly arched full eyebrows, a well shaped nose and full lips. Smooth, clear, even, deep brown skin with fine pores, no blemishes and no wrinkles. Her head fills about 62 percent of the frame width, centered, with the whole head visible and clear space above the hair and on both sides. She faces the camera directly with the head level and both ears equally visible. The forehead and eyebrows are relaxed, the eyes are open and looking into the lens. The lips are closed in a very slight, gentle smile, just a little more than neutral, no teeth. No glasses, no jewelry, no makeup. She wears a plain dark grey crew neck T-shirt. Behind is a smooth, evenly lit, plain light gray studio wall. Large soft light sources on both sides and in front give even exposure across the whole face; cross-polarized light, so the skin is completely matte with no shine, no highlights and no oil. Medium format camera at eye level, 100mm lens, f/11, everything from the nose to the ears in sharp focus, accurate natural color. True skin texture with fine irregular pores, a healthy even tone and only a few small natural marks, no retouching. No text, no watermark."
+    },
+    {
+      "name": "Oliver",
+      "age": 25,
+      "file": "oliver.jpg",
+      "seed": 625030628,
+      "prompt": "Studio identification photograph, straight-on head and neck shot of one adult, a 25 year old English man with an ordinary, individual face, not a model. His age is clearly visible: he looks exactly 25 years old. He has short wavy medium brown hair, brushed to the side, and very light stubble. A fresh, young face. Fair skin with a few freckles, slight redness on cheeks and nose, no wrinkles at all, no bags under the eyes, grey-green eyes, a slightly crooked nose. A man in his middle twenties, not older. His head fills about 62 percent of the frame width, centered, with the whole head visible and clear space above the hair and on both sides. He faces the camera directly with the head level and both ears equally visible. The forehead and eyebrows are relaxed, the eyes are open and looking into the lens. The lips are closed in a very slight, gentle smile, just a little more than neutral, no teeth. No glasses, no jewelry, no makeup. He wears a plain dark grey crew neck T-shirt. Behind is a smooth, evenly lit, plain light gray studio wall. Large soft light sources on both sides and in front give even exposure across the whole face; cross-polarized light, so the skin is completely matte with no shine, no highlights and no oil. Medium format camera at eye level, 100mm lens, f/11, everything from the nose to the ears in sharp focus, accurate natural color. True skin texture with fine irregular pores, slightly uneven tone and small natural marks, no retouching. No text, no watermark."
+    },
+    {
+      "name": "Mei",
+      "age": 27,
+      "file": "mei.jpg",
+      "seed": 186360452,
+      "prompt": "Studio identification photograph, straight-on head and neck shot of one adult, a 27 year old Chinese woman with an ordinary, individual face, not a model. Her age is clearly visible: she looks exactly 27 years old. Her straight black hair is a chin length bob, parted at the side and tucked behind both ears, with a few loose strands. Light skin in its true natural color, young, with a few small moles, faint redness around the nose and visible fine pores, soft straight unplucked eyebrows, dark brown eyes, an oval face with a small nose. Her head fills about 62 percent of the frame width, centered, with the whole head visible and clear space above the hair and on both sides. She faces the camera directly with the head level and both ears equally visible. The forehead and eyebrows are relaxed, the eyes are open and looking into the lens. The lips are closed in a very slight, gentle smile, just a little more than neutral, no teeth. No glasses, no jewelry, no makeup. She wears a plain dark grey crew neck T-shirt. Behind is a smooth, evenly lit, plain light gray studio wall. Large soft light sources on both sides and in front give even exposure across the whole face; cross-polarized light, so the skin is completely matte with no shine, no highlights and no oil. Medium format camera at eye level, 100mm lens, f/11, everything from the nose to the ears in sharp focus, accurate natural color. True skin texture with fine irregular pores, slightly uneven tone and small natural marks, no retouching. No text, no watermark."
+    },
+    {
+      "name": "Ingrid",
+      "age": 31,
+      "file": "ingrid.jpg",
+      "seed": 2091996749,
+      "prompt": "Studio identification photograph, straight-on head and neck shot of one adult, a 31 year old Swedish woman who is naturally beautiful: a harmonious, well proportioned and individual face with bright, clear, open eyes and healthy skin. Her age is clearly visible: she looks exactly 31 years old. Her long, softly wavy, well kept natural ginger hair falls behind her shoulders and is tucked behind both ears. High cheekbones, a gently tapered jaw, a straight slim nose, full natural lips, large grey-blue eyes, softly arched light auburn eyebrows and auburn lashes. Fair clear skin with fine light freckles across nose and cheeks, a slight natural flush on the cheeks. Her head fills about 62 percent of the frame width, centered, with the whole head visible and clear space above the hair and on both sides. She faces the camera directly with the head level and both ears equally visible. The forehead and eyebrows are relaxed, the eyes are open and looking into the lens. The lips are closed in a very slight, gentle smile, just a little more than neutral, no teeth. No glasses, no jewelry, no makeup. She wears a plain dark grey crew neck T-shirt. Behind is a smooth, evenly lit, plain light gray studio wall. Large soft light sources on both sides and in front give even exposure across the whole face; cross-polarized light, so the skin is completely matte with no shine, no highlights and no oil. Medium format camera at eye level, 100mm lens, f/11, everything from the nose to the ears in sharp focus, accurate natural color. True skin texture with fine irregular pores, a healthy even tone and only a few small natural marks, no retouching. No text, no watermark."
+    },
+    {
+      "name": "Rohan",
+      "age": 44,
+      "file": "rohan.jpg",
+      "seed": 2096466912,
+      "prompt": "Studio identification photograph, straight-on head and neck shot of one adult, a 44 year old Indian man with an ordinary, individual face, not a model. His age is clearly visible: he looks exactly 44 years old. He has short black hair with clearly visible grey at the temples and sides, a slightly receding hairline and short stubble that is grey on the chin. Medium brown skin with uneven tone, clear horizontal lines on the forehead, crow's feet, folds from nose to mouth, slightly fuller cheeks, darker skin around the eyes. A man in his middle forties, not younger. His head fills about 62 percent of the frame width, centered, with the whole head visible and clear space above the hair and on both sides. He faces the camera directly with the head level and both ears equally visible. The forehead and eyebrows are relaxed, the eyes are open and looking into the lens. The lips are closed in a very slight, gentle smile, just a little more than neutral, no teeth. No glasses, no jewelry, no makeup. He wears a plain dark grey crew neck T-shirt. Behind is a smooth, evenly lit, plain light gray studio wall. Large soft light sources on both sides and in front give even exposure across the whole face; cross-polarized light, so the skin is completely matte with no shine, no highlights and no oil. Medium format camera at eye level, 100mm lens, f/11, everything from the nose to the ears in sharp focus, accurate natural color. True skin texture with fine irregular pores, slightly uneven tone and small natural marks, no retouching. No text, no watermark."
+    },
+    {
+      "name": "Ewa",
+      "age": 55,
+      "file": "ewa.jpg",
+      "seed": 1739021916,
+      "prompt": "Studio identification photograph, straight-on head and neck shot of one adult, a 55 year old Polish woman with an ordinary, individual face, not a model. Her age is clearly visible: she looks exactly 55 years old. Her chin length ash blond hair is mixed with grey and tucked behind both ears. Fair skin with slight redness, crow's feet, light forehead lines, soft folds from nose to mouth, a slightly softer jaw line, blue eyes with slightly heavy lids. A woman in her middle fifties, not older. Her head fills about 62 percent of the frame width, centered, with the whole head visible and clear space above the hair and on both sides. She faces the camera directly with the head level and both ears equally visible. The forehead and eyebrows are relaxed, the eyes are open and looking into the lens. The lips are closed in a very slight, gentle smile, just a little more than neutral, no teeth. No glasses, no jewelry, no makeup. She wears a plain dark grey crew neck T-shirt. Behind is a smooth, evenly lit, plain light gray studio wall. Large soft light sources on both sides and in front give even exposure across the whole face; cross-polarized light, so the skin is completely matte with no shine, no highlights and no oil. Medium format camera at eye level, 100mm lens, f/11, everything from the nose to the ears in sharp focus, accurate natural color. True skin texture with fine irregular pores, slightly uneven tone and small natural marks, no retouching. No text, no watermark."
+    },
+    {
+      "name": "Samuel",
+      "age": 64,
+      "file": "samuel.jpg",
+      "seed": 672895759,
+      "prompt": "Studio identification photograph, straight-on head and neck shot of one adult, a 64 year old African American man with an ordinary, individual face, not a model. His age is clearly visible: he looks exactly 64 years old. He has short grey coiled hair with a high receding hairline and a short trimmed beard that is half grey. Deep brown skin with uneven tone and a few small dark age moles, broad nose, full lips, soft folds under the eyes, clear lines across the forehead and from nose to mouth, slightly loose skin at the neck. A man in his middle sixties, not younger. His head fills about 62 percent of the frame width, centered, with the whole head visible and clear space above the hair and on both sides. He faces the camera directly with the head level and both ears equally visible. The forehead and eyebrows are relaxed, the eyes are open and looking into the lens. The lips are closed in a very slight, gentle smile, just a little more than neutral, no teeth. No glasses, no jewelry, no makeup. He wears a plain dark grey crew neck T-shirt. Behind is a smooth, evenly lit, plain light gray studio wall. Large soft light sources on both sides and in front give even exposure across the whole face; cross-polarized light, so the skin is completely matte with no shine, no highlights and no oil. Medium format camera at eye level, 100mm lens, f/11, everything from the nose to the ears in sharp focus, accurate natural color. True skin texture with fine irregular pores, slightly uneven tone and small natural marks, no retouching. No text, no watermark."
+    }
+  ]
+}
