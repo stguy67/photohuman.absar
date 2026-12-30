@@ -1,6 +1,6 @@
 # Reference portraits
 
-Eight people who do not exist, as better starting pictures for the people in the app. They are not in the app yet: the present ones still come from `../source/`.
+Eight people who do not exist, as better starting pictures for the people in the app. Mei and Ingrid in the app are made from theirs; the others are not used yet, and the rest of the five first people still come from `../source/`.
 
 | | | | |
 |---|---|---|---|
@@ -9,7 +9,7 @@ Eight people who do not exist, as better starting pictures for the people in the
 
 - **How they were made**: with MiniMax H3 Image in its [app on Hugging Face](https://huggingface.co/spaces/MiniMaxAI/minimax-h3-image), from words only. No photo and no earlier portrait went in. `prompts.json` has the settings, and the prompt and seed of each.
 - **Format**: 2496 x 3360, uncropped and not retouched, saved as JPEG at quality 95 without colour subsampling.
-- **Mei, Ingrid and Samuel** share the name, the age and the kind of hair with the people in the app, but have new faces.
+- **Samuel** shares the name, the age and the kind of hair with the one in the app, but has a new face.
 - **They smile a little.** The app adds expressions to a face at rest, so a head fitted to these pictures needs the smile taken out, or the front view below.
 
 ## Four views
