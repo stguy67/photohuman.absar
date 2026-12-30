@@ -52,7 +52,7 @@ function underColor(P, kind) {
 /** Shading and level-of-detail numbers for one layer. want: strand width in pixels to aim for, minf: least share of strands drawn. params.strands 2 (ui/quality.js) draws up to twice as many, half as wide: softer hair without wiry single strands. */
 export function lookOf(P, L) {
   const h = P.hair, k = L.kind, st = k === 0 && SCALP[scalpStyle(h.style)], curly = st && st.adv < .8, n = k < 2 ? P.strands || 1 : 1;
-  return { want: [st?.plait ? 1.1 : curly ? .48 : .5, .42, .42, .7, .2][k] / n, minf: [curly && st.K < 24 ? .3 : .24, .22, .5, .75, .3][k] * n, look: [[.26 + .22 * h.roughness, .5, .42, .34, .4][k], [(.35 + 1.3 * h.shine) * (st?.plait ? 1.5 : 1), .9, .7, .6, 1.2][k], k === 0 ? 1 - .5 * h.roots : k === 1 ? .85 : 1, 1], leak: [[430, 520, 700, 1, 1][k], [1.2, 1.2, 2, 0, 0][k]] };
+  return { want: [st?.plait ? 1.1 : curly ? .48 : .5, .42, .42, .7, .2][k] / n, minf: [curly && st.K < 24 ? .3 : .24, .22, .5, .75, .3][k] * n, look: [[.26 + .22 * h.roughness, .5, .42, .34, .6][k], [(.35 + 1.3 * h.shine) * (st?.plait ? 1.5 : 1), .9, .7, .6, .5][k], k === 0 ? 1 - .5 * h.roots : k === 1 ? .85 : 1, 1], leak: [[430, 520, 700, 1, 1][k], [1.2, 1.2, 2, 0, 0][k]] };
 }
 export async function create(engine) {
   engine.addDefaults(structuredClone(DEFAULTS)); const h = new Hair(engine); await h.start(); return h;

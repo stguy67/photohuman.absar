@@ -73,13 +73,13 @@ void main(){
  vec3 u=(uHairM*vec4(F,1.)).xyz;mat3 HM=mat3(uHairM);bool vol=uHair.z>.5&&kind!=4;float nz=uFlags.x>.5?fract(r3+uTime.w*.618034):r3;float open=1.;if(vol){vec3 q=clamp(u,0.,1.);open=all(equal(q,u))?.045+.955*textureLod(tVol,u,0.).g:1.;open=mix(open,max(open,.55),away*.8);}
  vec3 Nf=V-T*dot(T,V);Nf/=length(Nf)+1e-4;vec3 No=Ns;if(uSimOn.x>.5){vec3 q=P-(uHeadM*vec4(0.,1.6,.0,1.)).xyz;q.y*=.25;No=normalize(mix(Ns,q/(length(q)+1e-4),smoothstep(.05,.4,s)));}No=normalize(No+T*.35+vec3(0,.12,0));
  float alone=mix(1.,.36+.64*share,white); /* a white hair between dark ones gets no light from its neighbours */
- float leak=.35+1.3*vnoise(F*uLeak.x+r1*uLeak.y);open=pow(open,.55+.9*leak*.5);float rough=uLook.x*mix(.9,1.12,r2),bb=sq(rough),root=mix(uLook.z,1.,smoothstep(0.,.3,s));
+ if(kind==4)open=.5; float leak=.35+1.3*vnoise(F*uLeak.x+r1*uLeak.y);open=pow(open,.55+.9*leak*.5);float rough=uLook.x*mix(.9,1.12,r2),bb=sq(rough),root=mix(uLook.z,1.,smoothstep(0.,.3,s));
  /* light that has gone through other hairs keeps the hair's colour: grows with depth, dies quickly in dark hair */
  vec3 af=mix(vec3(.30),vec3(.93),pow(Ca,vec3(.32)));vec3 col=vec3(0);
  /* the volume is too coarse for the uppermost hairs of a tight layer: it lets them stand in the shade of their own neighbours */
  float sleek=uSleek>0.?uSleek*(1.-smoothstep(uMore.w-.05,uMore.w+.05,s))*smoothstep(.01,.12,s):0.,cv=crev(t);
  for(int i=0;i<lightCount();i++){
-  vec3 L=uLDir[i].xyz;float sh=bodyShadow(i,P,Ns,nz);if(kind>=3){float e=dot(Ns,L);sh*=kind==4?1.:smoothstep(-.6,.1,e);}if(sh<=0.)continue;
+  vec3 L=uLDir[i].xyz;float sh=bodyShadow(i,P,Ns,nz);if(kind>=3){float e=dot(Ns,L);sh*=kind==4?smoothstep(-.25,.35,e):smoothstep(-.6,.1,e);}if(sh<=0.)continue;
   float tau=vol?hairTau(u,HM*L,nz)*leak*(1.-.65*away):kind==4&&uHair.z>.5?hairTau(u,HM*L,nz)*1.5:0.;vec3 Td=vec3(exp(-tau)),Tf=exp(-tau*(1.-af));
   float kd=sqrt(max(0.,1.-sq(dot(T,L)))),wr=saturate((dot(Nf,L)+1.)*.25)*2.;vec3 ms=C*mix(wr*.8,kd,.4)/PI*uLook.w*alone;
   vec3 S=fibre(T,V,L,si,bb+uLDir[i].w*.3,uLook.y,.6)*(Td+.3*(Tf-Td))+ms*Tf*mix(1.,.75,exp(-tau));if(sleek>0.)S+=gloss(T,V,L,bb+uLDir[i].w*.3)*uLook.y*sleek*max(0.,exp(-.8*max(0.,tau-1.3))-exp(-tau));col+=uLCol[i].rgb*sh*S;}
