@@ -93,7 +93,7 @@ void surface(inout Out o){
   vec3 E=envDiffuse(Re*normalize(vec3(-ip/R*1.1,1.)))*mix(.42,1.28,smoothstep(.5,8.5,under))*mix(1.,sao,.45)*hA*.92,K=vec3(0);
   for(int i=0;i<lightCount();i++){vec3 L=Ld[i];if(sh[i]<=0.)continue;vec3 l=vec3(L.xy*.749,0);l.z=sqrt(max(1.-dot(l,l),.05));vec3 ep=vec3(ip+l.xy/l.z*2.3,0);ep.z=ZC+sqrt(max(RC*RC-dot(ep.xy,ep.xy),9.));
    float v=irisLight(ip,L)*sh[i]*lidVis(He*ep,Lhd[i],uLDir[i].w,.6,.3);if(v<=0.)continue;float dn=saturate(dot(ni,l))/max(l.z,.35);vec3 c=uLCol[i].rgb*(v/PI);E+=c*mix(1.,dn,.85);vec3 H=normalize(l-T);K+=c*pow(saturate(dot(ni,H)),28.)*.10*s*pup;}
-  iris=(col*E+K*(uToneC.rgb+.05))*uWet.w*mix(1.28,.80,pg);iris+=vec3(.0040,.0030,.0028)*(1.-pup)*D0;
+  iris=(col*E+K*(uToneC.rgb+.05))*uWet.w*mix(1.02,.80,pg);iris+=vec3(.0040,.0030,.0028)*(1.-pup)*D0;
   iris=mix(iris,D*vec3(.26,.27,.29),.10*smoothstep(R*.72,R,rho));/* cloudy edge of the cornea */
  }
  // ---- wet surface
@@ -105,7 +105,7 @@ void surface(inout Out o){
  else if(kind>.5){float f=smoothstep(.25,.75,vv);o.albedo=mix(sa,uFlesh,f);o.diffuse=mix(D*lim,D*mix(1.,.62,f),max(f,lim));o.sss=max(o.sss,.7*f);iris*=1.-f;lim=max(lim,f);rough=mix(rough,.07+.08*vv,smoothstep(0.,.3,vv));rough=mix(.35,rough,wet*.5+.5);sheen=mix(1.,gp.y<gp.x?1.35:1.1,wet);}
  NoV=saturate(dot(Ns,V))+1e-3;vec3 Rf=reflect(-V,Ns);float crv=2.*pxm/(mix(RC,RS,eyeW)*max(NoV,.2))*(uFlags.x>.5?.45:.8),rq=max(rough,sqrt(crv*.45));/* pixel footprint on the curved mirror as roughness */vec3 Rl=Rf*Rh;
  float vis=lidVis(h,Rl,.012+rough*.6+crv*.5,.8,1.)*mix(.12,1.,faceVis(Rl,.10+rough*.5));if(kind>.5)vis=max(vis,.35*(1.-smoothstep(-.2,1.,-Rl.y)));vis*=mix(1.,sao,.3);
- vec2 eb=envBRDF(rq,NoV);float F=(.0265*eb.x+eb.y*.9)*sheen*1.3;vec3 sp=envSpecular(Rf,rq)*vis*specShadow(Rf,rq,sh);sp+=D0*uSkinTone*(1.-vis)*.8;
+ vec2 eb=envBRDF(rq,NoV);float F=(.0265*eb.x+eb.y*.9)*sheen*1.3;vec3 sp=envSpecular(Rf,rq)*vis*specShadow(Rf,rq,sh);sp+=D0*uSkinTone*(1.-vis)*.8;if(kind<.5)sp*=mix(1.,.22,smoothstep(6.6,5.,rho)*front);/* whoever looks into an eye stands before it and darkens the room in its mirror: pupils are black in photos */
  float spot=kind<.5?mix(vis,smoothstep(-.1,.9,gp.x),.6*smoothstep(.04,.14,crv)):vis;/* from afar lashes are thinner than a pixel and would only dim a lamp */
  for(int i=0;i<min(lightCount(),2);i++)if(uLCol[i].w>.5){vec3 l=uLamp[i].xyz;float rad=uLamp[i].w,ed=max(rough*rough*2.2,crv*.7)+.006;vec3 t=normalize(cross(vec3(0,1,.001),l)),b=cross(l,t);vec2 a=abs(vec2(dot(Rf,t),dot(Rf,b)));float z=dot(Rf,l);
    float m=z>0.?1.-smoothstep(max(rad-ed,0.),rad+ed,max(a.x,a.y)+.12*min(a.x,a.y)):0.;sp+=uLCol[i].rgb*(m*spot*sh[i]/(4.*sq(rad+ed*.6)));}
