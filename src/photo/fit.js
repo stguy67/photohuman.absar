@@ -24,6 +24,8 @@ export class Head {
     const L = a.lm, N = this.N = this.dirs.length, B = this.B = new Float64Array(L.length * 3 * N), at = new Map(); L.forEach((v, i) => at.set(v, [...(at.get(v) || []), i]));
     this.dirs.forEach((d, j) => { const put = (v, r) => { for (const i of at.get(v) || []) for (let c = 0; c < 3; c++) B[(i * 3 + c) * N + j] = d.d[r + c] * d.s * (d.flip && !c ? -1 : 1); }; if (d.on) d.on.forEach((v, r) => put(v, r * 3)); else for (const v of at.keys()) put(v, v * 3); });
     this.X0 = Float64Array.from({ length: L.length * 3 }, (_, i) => a.tpl[L[i / 3 | 0] * 3 + i % 3]); this.W = Float64Array.from({ length: L.length * 4 }, (_, i) => a.skin[(i & 3) * n + L[i >> 2]] / 65535);
+    // points that count double: the outline of the cheekbones, jaw and chin, where few points hold the shape against the average face, and the irises, which say how far apart the eyes are
+    this.trust = Float64Array.from(L, (v, i) => { const x = Math.abs(a.tpl[v * 3]), y = a.tpl[v * 3 + 1], z = a.tpl[v * 3 + 2]; if (this.W[i * 4 + 2] > .5 || this.W[i * 4 + 3] > .5) return 2; return a.lmMask[i] && (x > .06 && y > .244 && y < .309 && z > .006 && z < .076 || x > .038 && y > .189 && y < .239 && z > .016 || x < .025 && y > .169 && y < .189 && z < .111 || x < .014 && y > .183 && y < .199 && z > .104) ? 2 : 1; });
   }
   /** Head vertices at rest for the given numbers (identity, then expression if wanted). */
   shape(p, from = 0, to = p.length) { const X = Float64Array.from(this.a.tpl); for (let j = from; j < to; j++) { const w = p[j]; if (!w) continue; const { on, d, s, flip } = this.dirs[j], k = w * s; if (!on) for (let i = 0; i < d.length; i++) X[i] += k * d[i]; else for (let i = 0; i < on.length; i++) { const v = on[i] * 3; X[v] += (flip ? -k : k) * d[i * 3]; X[v + 1] += k * d[i * 3 + 1]; X[v + 2] += k * d[i * 3 + 2]; } } return X; }
@@ -35,24 +37,26 @@ function chain(j, R, t) {
   return { G: [R[0], H, mul(H, R[2]), mul(H, R[3])], P: [P0, P1, add(P1, app(H, ...d(2, 1))), add(P1, app(H, ...d(3, 1)))] };
 }
 const KIDS = [[0, 1, 2, 3], [1, 2, 3], [2], [3]], PAR = [0, 0, 1, 1];
-export const TUNE = { infl: 2.4, head: .15, eye: .3, pair: .08, focal: 1.35, spread: .25, centre: .2, robust: 3, kex: 1, adapt: 2, few: 12, neck: 20, rigid: 5, steps: 24 };
+/** Priors, one sigma each. head, eye: how far they turn (rad); pair: how differently the two eyes turn; look, out: only sideways it is tighter, round what acting.js does with the eyes of somebody who looks at you (twice KAPPA, less the angle between the two lines of sight). Left free, wide-set eyes were taken for eyes that look outwards, and came out too close together once the person looked at the viewer. */
+export const TUNE = { infl: 2.4, head: .15, eye: .3, pair: .08, look: .015, out: .105, focal: 1.35, spread: .25, centre: .2, robust: 3, kex: 1, adapt: 2, few: 12, neck: 20, rigid: 5, steps: 24 };
 /**
  * q: 729 x 2 pixels, s: one sigma per point in pixels, size: [w, h].
  * @returns p (identity then expression), R (4 local rotations), t, f, err (pixels per point)
  */
 export async function solve(H, q, s, size, opt = {}, tell = () => {}, pause = async () => {}) {
   const O = { ...TUNE, ...opt }, { B, X0, W, N, nz, groups, a } = H, L = q.length / 2, n = N + 18, mid = [size[0] / 2, size[1] / 2], sc = O.centre * Math.max(...size), f0 = O.f || O.focal * Math.max(...size), sf = O.f ? O.fs || 1e-4 : O.spread;
-  const inv = new Float64Array(L); for (let i = 0; i < L; i++) inv[i] = 1 / (Math.max(s[i], 1e-3) * O.infl * (a.lmTongue[i] ? 4 : 1 + (O.neck - 1) * Math.min(1, 2 * W[i * 4])));
+  const inv = new Float64Array(L); for (let i = 0; i < L; i++) inv[i] = H.trust[i] / (Math.max(s[i], 1e-3) * O.infl * (a.lmTongue[i] ? 4 : 1 + (O.neck - 1) * Math.min(1, 2 * W[i * 4])));
   const rows = L * 2, J = new Float64Array(rows * n), A = new Float64Array(n * n), b = new Float64Array(n), M = new Float64Array(n * n), kx = new Float64Array(N).fill(1); for (let i = nz; i < N; i++) kx[i] = O.kex; const rob = new Float64Array(L).fill(1);
   const at = (p, R, t, lf, pc) => { const cx = mid[0] + pc[0], cy = mid[1] + pc[1]; const X = Float64Array.from(X0); for (let r = 0; r < X.length; r++) { let v = 0; const o = r * N; for (let k = 0; k < N; k++) v += B[o + k] * p[k]; X[r] += v; } const j = H.joints(p), { G, P } = chain(j, R, t), f = f0 * Math.exp(lf), V = new Float64Array(L * 3), u = new Float64Array(L * 2); let ok = true;
     for (let i = 0; i < L; i++) { let x = 0, y = 0, z = 0; for (let k = 0; k < 4; k++) { const w = W[i * 4 + k]; if (!w) continue; const v = app(G[k], X[i * 3] - j[k * 3], X[i * 3 + 1] - j[k * 3 + 1], X[i * 3 + 2] - j[k * 3 + 2]); x += w * (v[0] + P[k][0]); y += w * (v[1] + P[k][1]); z += w * (v[2] + P[k][2]); } if (z < .05) ok = false; V[i * 3] = x; V[i * 3 + 1] = y; V[i * 3 + 2] = z; u[i * 2] = x / z * f + cx; u[i * 2 + 1] = y / z * f + cy; } return { X, j, G, P, f, V, u, ok, cx, cy }; };
   const rv = R => R.map(log), sq = v => v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-  const cost = (S, p, R, lf, pc) => { let c = lf * lf / (sf * sf) + (pc[0] ** 2 + pc[1] ** 2) / (sc * sc); for (let k = 0; k < N; k++) c += (p[k] / kx[k]) ** 2; const r = rv(R); c += sq(r[1]) / O.head ** 2 + (sq(r[2]) + sq(r[3])) / O.eye ** 2 + sq(r[2].map((v, i) => v - r[3][i])) / O.pair ** 2; for (let i = 0; i < L; i++) c += rob[i] * inv[i] * inv[i] * ((S.u[i * 2] - q[i * 2]) ** 2 + (S.u[i * 2 + 1] - q[i * 2 + 1]) ** 2); return c; };
+  let aim = 0; const apart = r => r[2].map((v, i) => v - r[3][i] - (i === 1 ? aim : 0)); // how differently the two eyes are turned, less what is usual for somebody who looks at one point near the camera
+  const cost = (S, p, R, lf, pc) => { let c = lf * lf / (sf * sf) + (pc[0] ** 2 + pc[1] ** 2) / (sc * sc); for (let k = 0; k < N; k++) c += (p[k] / kx[k]) ** 2; const r = rv(R); c += sq(r[1]) / O.head ** 2 + (sq(r[2]) + sq(r[3])) / O.eye ** 2 + apart(r).reduce((s, v, i) => s + (v / (i === 1 ? O.look : O.pair)) ** 2, 0); for (let i = 0; i < L; i++) c += rob[i] * inv[i] * inv[i] * ((S.u[i * 2] - q[i * 2]) ** 2 + (S.u[i * 2 + 1] - q[i * 2 + 1]) ** 2); return c; };
   // start: upright head in front of the camera, size from the spread of the face points
   let p = new Float64Array(N), R = [O.start || exp([Math.PI, 0, 0]), exp([0, 0, 0]), exp([0, 0, 0]), exp([0, 0, 0])], lf = 0, pc = [0, 0], t = [0, 0, 1], S; { let mx = 0, my = 0, m = 0, d = 0, e = 0; const V0 = [0, 0, 0]; for (let i = 0; i < L; i++) if (a.lmMask[i]) { mx += q[i * 2]; my += q[i * 2 + 1]; m++; for (let k = 0; k < 3; k++) V0[k] += X0[i * 3 + k]; } mx /= m; my /= m; V0.forEach((v, k) => V0[k] = v / m); for (let i = 0; i < L; i++) if (a.lmMask[i]) { d += (q[i * 2] - mx) ** 2 + (q[i * 2 + 1] - my) ** 2; const v = app(R[0], X0[i * 3] - V0[0], X0[i * 3 + 1] - V0[1], X0[i * 3 + 2] - V0[2]); e += v[0] ** 2 + v[1] ** 2; } const z = f0 * Math.sqrt(e / d), j = a.joints, v = app(R[0], V0[0] - j[0], V0[1] - j[1], V0[2] - j[2]); t = [(mx - mid[0]) * z / f0 - v[0] - j[0], (my - mid[1]) * z / f0 - v[1] - j[1], z - v[2] - j[2]]; }
   S = at(p, R, t, lf, pc); let lam = 1e-3, last = 0, it = 0; const hist = [], nB = N;
   for (; it < O.steps; it++) {
-    const stiff = it < O.rigid; if (O.adapt && it > O.rigid) for (const [g0, g1] of groups) { let e2 = 0; for (let k = g0; k < g1; k++) e2 += p[k] * p[k]; const v = Math.sqrt((e2 + O.adapt * O.kex ** 2) / (O.few + O.adapt)); for (let k = g0; k < g1; k++) kx[k] = v; }
+    const stiff = it < O.rigid, [e, o] = [S.P[2], S.P[3]]; aim = O.out - Math.hypot(e[0] - o[0], e[1] - o[1], e[2] - o[2]) / e[2]; if (O.adapt && it > O.rigid) for (const [g0, g1] of groups) { let e2 = 0; for (let k = g0; k < g1; k++) e2 += p[k] * p[k]; const v = Math.sqrt((e2 + O.adapt * O.kex ** 2) / (O.few + O.adapt)); for (let k = g0; k < g1; k++) kx[k] = v; }
     if (it > O.rigid + 1) for (let i = 0; i < L; i++) { const r2 = ((S.u[i * 2] - q[i * 2]) ** 2 + (S.u[i * 2 + 1] - q[i * 2 + 1]) ** 2) * (inv[i] * O.infl) ** 2 / 2; rob[i] = 1 / (1 + r2 / O.robust ** 2); }
     // ---- Jacobian: every row already divided by its sigma
     J.fill(0); const { X, j, G, P, f, V, u, cx, cy } = S, D = []; // D[k] = how joint k's place moves with identity, minus what its rotation takes back
@@ -71,8 +75,8 @@ export async function solve(H, q, s, size, opt = {}, tell = () => {}, pause = as
     // ---- normal equations with the priors
     A.fill(0); b.fill(0); const nzr = new Int32Array(n); for (let i = 0; i < rows; i++) { const o = i * n, e = (u[i] - q[i]) * inv[i >> 1] * Math.sqrt(rob[i >> 1]); let c = 0; for (let k = 0; k < n; k++) if (J[o + k]) nzr[c++] = k; for (let x = 0; x < c; x++) { const k = nzr[x], v = J[o + k], ok = k * n; b[k] -= v * e; for (let y = 0; y <= x; y++) A[ok + nzr[y]] += v * J[o + nzr[y]]; } }
     for (let k = 0; k < N; k++) { const w = 1 / (kx[k] * kx[k]); A[k * n + k] += w; b[k] -= p[k] * w; } { const w = 1 / (sf * sf), k = nB + 15; A[k * n + k] += w; b[k] -= lf * w; for (let c = 0; c < 2; c++) { const k = nB + 16 + c, w = 1 / (sc * sc); A[k * n + k] += w; b[k] -= pc[c] * w; } }
-    const rr = rv(R), soft = (list, res, w) => { for (let c = 0; c < 3; c++) { const c0 = []; for (const [k, Gp, sg] of list) for (let x = 0; x < 3; x++) c0.push([nB + k * 3 + x, sg * Gp[x * 3 + c]]); for (const [x, v] of c0) { b[x] -= w * v * res[c]; for (const [y, v2] of c0) if (y <= x) A[x * n + y] += w * v * v2; } } };
-    soft([[1, G[0], 1]], rr[1], 1 / O.head ** 2); soft([[2, G[1], 1]], rr[2], 1 / O.eye ** 2); soft([[3, G[1], 1]], rr[3], 1 / O.eye ** 2); soft([[2, G[1], 1], [3, G[1], -1]], rr[2].map((v, i) => v - rr[3][i]), 1 / O.pair ** 2);
+    const rr = rv(R), soft = (list, res, w0, w1 = w0) => { for (let c = 0; c < 3; c++) { const c0 = [], w = c === 1 ? w1 : w0; for (const [k, Gp, sg] of list) for (let x = 0; x < 3; x++) c0.push([nB + k * 3 + x, sg * Gp[x * 3 + c]]); for (const [x, v] of c0) { b[x] -= w * v * res[c]; for (const [y, v2] of c0) if (y <= x) A[x * n + y] += w * v * v2; } } };
+    soft([[1, G[0], 1]], rr[1], 1 / O.head ** 2); soft([[2, G[1], 1]], rr[2], 1 / O.eye ** 2); soft([[3, G[1], 1]], rr[3], 1 / O.eye ** 2); soft([[2, G[1], 1], [3, G[1], -1]], apart(rr), 1 / O.pair ** 2, 1 / O.look ** 2);
     const free = k => !stiff || k >= nB && k < nB + 3 || k >= nB + 12 && k < nB + 15, c0 = cost(S, p, R, lf, pc); let c1 = c0, hit = false;
     for (let k = 0; k < 8 && !hit; k++) {
       M.set(A); for (let x = 0; x < n; x++) { if (free(x)) M[x * n + x] *= 1 + lam; else { for (let y = 0; y < x; y++) M[x * n + y] = 0; for (let y = x + 1; y < n; y++) M[y * n + x] = 0; M[x * n + x] = 1; } } const d = Float64Array.from(b, (v, x) => free(x) ? v : 0); if (!cholesky(M, d, n)) { lam = Math.max(lam * 6, 1e-5); continue; }
@@ -81,7 +85,7 @@ export async function solve(H, q, s, size, opt = {}, tell = () => {}, pause = as
     }
     if (O.log) hist.push([it, c0, c1, lam]); tell((it + 1) / O.steps); await pause(); if (!hit) break; if (it > O.rigid + 4 && c0 - c1 < 1e-3 * c0) { if (++last > 1) break; } else last = 0;
   }
-  const err = new Float32Array(L); for (let i = 0; i < L; i++) err[i] = Math.hypot(S.u[i * 2] - q[i * 2], S.u[i * 2 + 1] - q[i * 2 + 1]); return { p, R, t, f: S.f, c: [S.cx, S.cy], u: S.u, err, rob, it, hist, kx };
+  const err = new Float32Array(L); for (let i = 0; i < L; i++) err[i] = Math.hypot(S.u[i * 2] - q[i * 2], S.u[i * 2 + 1] - q[i * 2 + 1]); return { p, R, t, f: S.f, c: [S.cx, S.cy], far: Math.hypot(...[0, 1, 2].map(c => (S.P[2][c] + S.P[3][c]) / 2)), u: S.u, err, rob, it, hist, kx };
 }
 /** In-place Cholesky solve of the lower triangle. */
 function cholesky(A, b, n) {
@@ -108,6 +112,8 @@ function fadeOf({ meta, a }) {
 export const REST = { own: 1.06, deep: 1.06, mouth: [.8, .5, 1.4], eye: [.4, .3, .65], smile: 1.8, squint: .8, open: .65, lift: 1e-3, frown: 1.25, low: .12, most: 1 };
 /** Upper and lower lip where they meet, GNM vertices from the middle outwards. */
 const SEAM = [[12275, 12281], [10754, 10757], [4626, 4629], [10759, 10760], [4631, 4632], [10767, 10766], [4639, 4638], [10746, 10784], [4618, 4656]];
+/** Size of the expression round the mouth in the solver's units: .3-.8 = a face at rest, 1-2 = smiling with closed lips, 3-5 = laughing. */
+export const mouthOf = (H, p) => { let s = 0; for (let [k, e] = H.groups[2]; k < e; k++) s += p[k] ** 2; return Math.sqrt(s); };
 /** Fitted numbers -> head vertices at rest. A friendly closed mouth stays (it is what people recognise), open lips close, eyes narrowed by a smile, sun or a look down open again. */
 export function resting(H, B, r) {
   const q = Float64Array.from(r.p), nz = H.nz, [eL, eR, mo, to] = H.groups, len = ([a, b]) => { let s = 0; for (let k = a; k < b; k++) s += r.p[k] ** 2; return Math.sqrt(s); }, keep = (g, [free, share, top]) => { const a = len(g), k = a > free ? Math.min(top, free + share * (a - free)) / a : 1; for (let i = g[0]; i < g[1]; i++) q[i] *= k; return a; };
@@ -148,5 +154,5 @@ export async function fit(K, photo, face, tell = () => {}, gone = () => false) {
   if (size < LIMITS.size) throw photoError('too-small'); if (Math.abs(J.yaw) > LIMITS.yaw || Math.abs(J.pitch) > LIMITS.pitch) throw photoError('too-turned'); if (J.blind > LIMITS.blind) throw photoError(beyond(J.box, photo) > .15 ? 'cut-off' : 'covered');
   const [H, B] = await Promise.all([K.head(), K.body()]); await pause(); tell(.45); const start = Float64Array.of(...J.R[0], ...J.R[1], ...J.R[2]), [W, h_, ox, oy] = photo.of || [photo.width, photo.height, 0, 0] /* a lens looks through the middle of the whole picture */, S = await solve(H, photo.of ? q.map((v, i) => v + (i & 1 ? oy : ox)) : q, sd, [W, h_], { start, ...(photo.focal && { f: photo.focal, fs: .05 }) }, f => tell(.45 + .4 * f), pause);
   const identity = new Float32Array(253), expression = new Float32Array(383); H.idKeep.forEach((k, i) => identity[k] = S.p[i]); let o = H.nz; for (const [k0, n] of H.exKeep) for (let i = 0; i < n; i++) expression[k0 + i] = S.p[o++];
-  const e = Array.from(S.err).filter((_, i) => H.a.lmMask[i]).sort((x, y) => x - y), an = angles(mul(facing(S), mul(S.R[0], S.R[1]))); tell(.9); await pause(); const N = neutral(H, B, resting(H, B, S)); return { identity, expression, rotations: Float32Array.from(S.R.flatMap(log)), translation: Float32Array.from(S.t), posed: posed(H, S), K: [S.f, S.f, S.c[0] - ox, S.c[1] - oy], size: [photo.width, photo.height], lm2d: Float32Array.from(q), errorPx: e[e.length >> 1], faceSize: size, sigma: J.sigma, yaw: an.yaw, pitch: an.pitch, ...N };
+  const e = Array.from(S.err).filter((_, i) => H.a.lmMask[i]).sort((x, y) => x - y), an = angles(mul(facing(S), mul(S.R[0], S.R[1]))); tell(.9); await pause(); const N = neutral(H, B, resting(H, B, S)); return { identity, expression, rotations: Float32Array.from(S.R.flatMap(log)), translation: Float32Array.from(S.t), posed: posed(H, S), K: [S.f, S.f, S.c[0] - ox, S.c[1] - oy], size: [photo.width, photo.height], lm2d: Float32Array.from(q), errorPx: e[e.length >> 1], faceSize: size, mouth: mouthOf(H, S.p), far: S.far, sigma: J.sigma, yaw: an.yaw, pitch: an.pitch, ...N };
 }

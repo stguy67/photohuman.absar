@@ -160,12 +160,12 @@ export class Engine {
     gl.bindFramebuffer(gl.FRAMEBUFFER, R.pre.fb); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); this._each(m => m.kind !== 'hair' && m.draw(this, 'DEPTH', sh));
     if (!photo && P.aoOn) { const p = [1 / this._proj(w, h)[0], 1 / this._proj(w, h)[1], .04, 30]; fullscreen(gl, this.post.AO, R.ao, { tDepth: R.g.depth, tN: R.pre.tex[0], uProj: p }); fullscreen(gl, this.post.AOBLUR, R.ao2, { tIn: R.ao.tex[0] }); this.aoTex = R.ao2.tex[0]; } else this.aoTex = this.white;
     const s2 = this.shared(); gl.bindFramebuffer(gl.FRAMEBUFFER, R.g.fb); gl.viewport(0, 0, w, h); gl.enable(gl.DEPTH_TEST); gl.depthMask(false); for (let i = 0; i < 4; i++) gl.clearBufferfv(gl.COLOR, i, [0, 0, 0, i === 2 ? 1e3 : 0]); this._each(m => m.kind !== 'hair' && m.draw(this, 'SHADE', s2)); gl.depthMask(true);
-    // scattering radius: red travels furthest
-    const k = P.sss; fullscreen(gl, this.post.SSS, R.sss, { tDiff: R.g.tex[0], tAlb: R.g.tex[2], uScatter: [.0011 * k, .00046 * k, .00023 * k, this.pxPerM] });
+    // scattering radius: red travels furthest (much more than this draws a red line along every shadow)
+    const k = P.sss; fullscreen(gl, this.post.SSS, R.sss, { tDiff: R.g.tex[0], tAlb: R.g.tex[2], uScatter: [.0008 * k, .00042 * k, .00023 * k, this.pxPerM] });
     // what is behind the person comes before the hair pass, because glasses show it too
     const room = P.backdrop === 'room' ? P.layers.room : 0, V = this.ground.view, enc = this.env.index.enc, bl = Math.exp(Math.round(Math.log(P.aperture / this.focusDist + 1e-3) * 250) / 250), key = room > 0 ? [w, h, this.env.cur.meta.id, bl, P.exposure, P.envIntensity, V.floor, ...V.turn, ...[...V.ray, V.proj[0]].map(x => x.toFixed(5))].join() : '';
     if (room > 0 && !photo?.i && (photo || this.room.key !== key)) { this.room.key = key; this.room.draw(R, this.env.cur, enc, { ...V, width: w, lens: [P.aperture / 1000, 1 / this.focusDist, this.pxPerM], white: 3 / Math.max(P.exposure * P.envIntensity * (this.env.cur.meta.level || 1), .05) }); }
-    const hair = this.materials.filter(m => m.kind === 'hair'); const useHair = hair.length && P.layers.hair > .005;
+    const hair = this.materials.filter(m => m.kind === 'hair'); const useHair = this.hairy = hair.length > 0 && P.layers.hair > .005;
     if (useHair) {
       for (const t of [R.h0, R.h1]) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); }
       gl.enable(gl.SCISSOR_TEST); gl.scissor(...this._bounds(w, h)); gl.bindFramebuffer(gl.FRAMEBUFFER, R.hms.fb); gl.viewport(0, 0, w, h); gl.enable(gl.DEPTH_TEST); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); gl.clear(gl.DEPTH_BUFFER_BIT); gl.colorMask(false, false, false, false); this._each(m => m.kind !== 'hair' && m.draw(this, 'DEPTH', s2)); gl.colorMask(true, true, true, true);
@@ -183,7 +183,7 @@ export class Engine {
   _proj(w, h) { const t = 1 / Math.tan(this.fovy / 2); return [t * h / w, t]; }
   _finish(src, out, ow, oh) {                            // bloom + tone map into out (null = canvas)
     const gl = this.gl, P = this.params, B = this.rt.bl; let s = src; B.forEach((b, i) => { fullscreen(gl, this.post.DOWN, b[0], { tIn: s, tVel: this.rt.c.tex[1], uTx: [.5 / b[0].w, .5 / b[0].h, i ? 0 : .7] }); s = b[0].tex[0]; }); for (let i = B.length - 2; i >= 0; i--) { fullscreen(gl, this.post.UP, B[i][1], { tIn: s, tAdd: B[i][0].tex[0], uTx: [1 / B[i + 1][0].w, 1 / B[i + 1][0].h, .5] }); s = B[i][1].tex[0]; }
-    fullscreen(gl, this.post.TONEMAP, out, { tIn: src, tBloom: s, uGrade: [P.exposure, P.contrast, P.saturation, P.warmth], uFin: [P.bloom, P.vignette, P.grain, P.sharpen], uPart: !this.photo && this.part || [.5, .5, ow / oh, 1] });
+    fullscreen(gl, this.post.TONEMAP, out, { tIn: src, tBloom: s, uGrade: [P.exposure, P.contrast, P.saturation, P.warmth], uFin: [P.bloom, P.vignette, P.grain, P.sharpen], uPart: !this.photo && this.part || [.5, .5, ow / oh, 1], tSkin: this.rt.g.tex[0], tAlb: this.rt.g.tex[2], tHairV: this.hairy ? this.rt.h1.tex[0] : this.black });
   }
   /** Advances modules and deforms the human. */
   step(dt) { this.dt = dt; this.time += dt; for (const m of this.modules) m.update?.(this, dt); this.human.update(dt); }

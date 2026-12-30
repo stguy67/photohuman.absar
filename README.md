@@ -6,13 +6,13 @@
 
 ## What it does
 
-- **Add any photo.** Google's GNM head model fits itself to the face, and skin, hair, beard, brows, glasses and earrings are matched to the picture. It all happens on the device; the photo is never uploaded.
+- **Add any photo.** Google's GNM head model fits itself to the face, and skin, hair, beard, brows, glasses and earrings are matched to the picture: a beard grows where it grows in the photo, and short sides stay short. Not quite right? The sliders that matter most are offered right away. It all happens on the device; the photo is never uploaded.
 - **Whole people.** Skin with light scattering under the surface, eyes with a refracting cornea, hair grown strand by strand, and clothes that swing and fold when they move. Everyone has their own build, with height in feet and inches.
 - **More people behind one button.** Random brings in one of fourteen more invented people, each with their own face, skin, build, hair and clothes.
 - **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it in one of eight voices, with matching lips.
 - **See how close it is.** Switch on "Show likeness" in the People tab and the app says in percent how close a person comes to the photo.
 - **Tattoos.** Eight drawings or your own picture, dragged over the bare skin, with size, turn, ink and strength (Look → Skin). Your picture stays on the device. The face of people made from a photo stays free.
-- **Change everything.** Face, body, skin, eyes, 20 hair styles, glasses, earrings, clothes from hoodie to singlet, shorts and high heels (two dresses for the made-up people), and ten places to stand in, each with its own light.
+- **Change everything.** Face, body, skin, eyes, 24 hair styles, glasses, earrings, clothes from hoodie to singlet, shorts and high heels (two dresses for the made-up people), and ten places to stand in, each with its own light.
 - **Render photo.** A frame over the live view shows exactly what will be in the picture. Then it averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
 - **Save as 3D model.** Anybody on screen can be saved as one `.glb` file with a skeleton and the 52 ARKit face shapes, for Blender, Godot, three.js and other programs that read glTF 2.0. See [below](#people-as-3d-models).
 
@@ -50,7 +50,7 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 
 ## People from photos
 
-**People → Add a photo** makes a person from a picture of a face. Use a photo of yourself, or of an adult who said yes. People made this way are kept in the browser's own storage on that device until you delete them. The app asks the browser not to clear them, but some do so anyway when the disk is full or, like Safari, when a site has not been opened for a while. The app never guesses whether somebody is a man or a woman: it asks which body belongs to the photo. The likeness is good but not exact: brown and dark skin can still come out too light, most of all in bright photos, and the jaw and neck of older people a little too young. Tied hair is guessed from the front: now and then a bun is missed, or short hair combed straight back gets one. Everyone gets the same well-kept teeth, and small earrings are sometimes misread. [`docs/PHOTO.md`](docs/PHOTO.md) describes the steps.
+**People → Add a photo** makes a person from a picture of a face. Use a photo of yourself, or of an adult who said yes. People made this way are kept in the browser's own storage on that device until you delete them. The app asks the browser not to clear them, but some do so anyway when the disk is full or, like Safari, when a site has not been opened for a while. The app never guesses whether somebody is a man or a woman: it asks which body belongs to the photo. The likeness is good but not exact: brown and dark skin can still come out too light, most of all in bright photos, and the jaw and neck of older people a little too young. Tied hair is guessed from the front: now and then a bun is missed, or short hair combed straight back gets one. Mustaches come out a little too full, and brightly dyed hair is often missed. Right after a person was made, a small box at the top of the People tab offers the sliders that help most. Everyone gets the same well-kept teeth, and small earrings are sometimes misread. [`docs/PHOTO.md`](docs/PHOTO.md) describes the steps.
 
 ## People as 3D models
 
