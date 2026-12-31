@@ -7,6 +7,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { saveAndValidateGlb } from './export-manager.js';
 import { createOAuthAuth } from './oauth.js';
+import { startHeadlessPhotoHuman } from './headless-browser.js';
 
 const token = process.env.PHOT0HUMAN_MCP_TOKEN;
 const origins = new Set((process.env.PHOT0HUMAN_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean));
@@ -35,7 +36,7 @@ const server = createServer(async (req,res) => {
     try { const data=await readFile(item.path); res.writeHead(200,{'content-type':'model/gltf-binary','content-length':data.length,'content-disposition':'attachment; filename="'+item.filename.replace(/[^a-zA-Z0-9._-]/g,'_')+'"','cache-control':'no-store'}); res.end(data); } catch { res.writeHead(404); res.end('Export file unavailable'); }
     return;
   }
-  if (url.pathname === '/health') { res.writeHead(200,{'content-type':'application/json'}); res.end(JSON.stringify({ok:true,bridgeConnected:!!browser})); return; }
+  if (url.pathname === '/health') { res.writeHead(200,{'content-type':'application/json'}); res.end(JSON.stringify({ok:true,bridgeConnected:!!browser,headless:headlessStatus})); return; }
   const oauthHandled = await oauth.handle(req, res, url);
   if (oauthHandled !== false) return;
   publicBaseUrl = (req.headers['x-forwarded-proto'] || 'https') + '://' + req.headers.host;
@@ -108,6 +109,14 @@ mcp.registerTool('get_export_status',{_meta: { securitySchemes: [{ type: 'oauth2
 
 return mcp;
 }
-server.listen(port,'0.0.0.0',()=>process.stdout.write('PhotoHuman remote MCP listening on '+port+'\n'));
+let headlessStatus = { state: 'starting' };
+server.listen(port,'0.0.0.0',()=>{
+  process.stdout.write('PhotoHuman remote MCP listening on '+port+'\\n');
+  const siteUrl = process.env.PHOT0HUMAN_SITE_URL || 'https://stguy67.github.io/photohuman.absar/';
+  startHeadlessPhotoHuman({ token, port, siteUrl, onStatus: s => {
+    headlessStatus = { ...s, at: new Date().toISOString() };
+    process.stdout.write('[headless-photo] '+JSON.stringify(headlessStatus)+'\\n');
+  }}).catch(e => process.stderr.write('[headless-photo] worker failed: '+e.message+'\\n'));
+});
 process.on('SIGTERM',()=>{for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error('Server shutting down'));}wss.close();server.close();});
 process.on('SIGINT',()=>{wss.close();server.close();});
