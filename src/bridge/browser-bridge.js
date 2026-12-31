@@ -12,10 +12,14 @@ const fromDataUrl = value => {
 const slug = s => String(s || 'character').normalize('NFKD').replace(/[^a-z0-9_-]+/gi,'-').replace(/^-+|-+$/g,'').slice(0,60) || 'character';
 
 export function connectPhotoHumanBridge({engine, store, app}) {
-  const token = new URLSearchParams(location.hash.slice(1)).get('mcp-token');
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const token = hash.get('mcp-token');
+  const bridgeUrl = hash.get('mcp-bridge') || 'ws://127.0.0.1:8765/';
   if (!token) return null;
   history.replaceState(null, '', location.pathname + location.search);
-  const ws = new WebSocket('ws://127.0.0.1:8765/?token=' + encodeURIComponent(token));
+  const target = new URL(bridgeUrl);
+  target.searchParams.set('token', token);
+  const ws = new WebSocket(target.toString());
   let exportState = {status:'idle', progress:0, file:null, error:null};
   const status = () => ({connected: ws.readyState===WebSocket.OPEN, ready: !!engine.people?.current, storage: engine.people?.storage || 'unknown', current: engine.people?.current ? {id:engine.people.current.id,name:engine.people.current.name,local:!!engine.people.current.local} : null, export:{...exportState}});
   // A long photo/export job may outlive the local MCP client connection. Progress delivery must never abort the actual browser job.\n  const emit = message => { if (ws.readyState === WebSocket.OPEN) { try { ws.send(JSON.stringify(message)); } catch (e) { console.warn('PhotoHuman bridge message could not be sent:', e); } } };
