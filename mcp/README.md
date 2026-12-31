@@ -1,60 +1,53 @@
 # PhotoHuman MCP bridge
 
-A local MCP server for controlling the PhotoHuman browser tab. The browser continues to run the original character-generation and GLB-export code; the MCP server only sends commands and saves the resulting GLB.
+PhotoHuman's browser tab runs the character creator and GLB exporter. This service provides a remote MCP endpoint and relays commands to the paired browser.
 
-## Requirements
+## Remote deployment
 
-- Node.js 20 or newer
-- PhotoHuman running in a normal browser tab
-- Claude Desktop or another MCP client
+The Render service exposes:
 
-## Install
+- MCP endpoint: `https://photohuman-remote-mcp.onrender.com/mcp`
+- Health: `https://photohuman-remote-mcp.onrender.com/health`
+- Browser relay: `wss://photohuman-remote-mcp.onrender.com/bridge`
 
-From the repository root:
+Deploy as a persistent Node service using `mcp/Dockerfile`. Do not deploy this process as a serverless function; the browser relay needs a persistent WebSocket connection.
 
-```sh
-cd mcp
-npm install
-```
+### Render environment
 
-Set a random secret and the exact origin where PhotoHuman is open. Examples:
+- `PHOT0HUMAN_MCP_TOKEN`: a random secret of at least 32 characters. Render generates this through `render.yaml`. It is used to pair the PhotoHuman browser and to sign OAuth client/access credentials. Keep it private.
+- `PHOT0HUMAN_ALLOWED_ORIGINS`: exact browser origin, for example `https://stguy67.github.io`.
+- `PHOT0HUMAN_PUBLIC_URL`: optional canonical service origin. Defaults to `https://photohuman-remote-mcp.onrender.com`.
+- `PORT`: supplied by Render; defaults to 3000.
 
-```sh
-export PHOT0HUMAN_MCP_TOKEN="$(openssl rand -hex 32)"
-export PHOT0HUMAN_ALLOWED_ORIGINS="https://stguy67.github.io"
-npm start
-```
+### Pair the PhotoHuman browser
 
-If you use a different host, replace the origin with that host, including scheme and port. Do not use a wildcard. The server binds only to 127.0.0.1.
-
-The server prints a pairing token to stderr. Keep it private. Open PhotoHuman with the token in the URL fragment (the fragment is not sent to the web server):
+Open the deployed PhotoHuman site with the pairing values in the URL fragment (replace the token locally; never share the resulting URL):
 
 ```
-https://stguy67.github.io/photohuman.absar/#mcp-token=PASTE_TOKEN_HERE
+https://stguy67.github.io/photohuman.absar/#mcp-token=YOUR_SECRET&mcp-bridge=wss%3A%2F%2Fphotohuman-remote-mcp.onrender.com%2Fbridge
 ```
 
-Use the actual deployed PhotoHuman URL if it differs. Keep the MCP server running and leave that tab open. The browser bridge connects to `ws://127.0.0.1:8765`.
+The fragment is read by the browser and removed from the address bar. Keep the tab open while using the MCP tools. The health endpoint reports `bridgeConnected: true` when paired.
 
-## Claude Desktop MCP configuration
+### Connect ChatGPT
 
-Add a server entry using the absolute path to this repository:
+1. In ChatGPT on the web, add a custom MCP server with URL `https://photohuman-remote-mcp.onrender.com/mcp`.
+2. Choose **OAuth**. Do not enter the browser pairing secret as a static OAuth credential.
+3. ChatGPT discovers the OAuth protected-resource and authorization-server metadata, registers a public OAuth client through DCR, and uses authorization-code flow with PKCE.
+4. Review the PhotoHuman consent page and approve the requested access.
+5. Install the plugin and test `get_engine_status`.
 
-```json
-{
-  "mcpServers": {
-    "photohuman": {
-      "command": "node",
-      "args": ["/ABSOLUTE/PATH/TO/photohuman.absar/mcp/server.js"],
-      "env": {
-        "PHOT0HUMAN_MCP_TOKEN": "YOUR_LONG_RANDOM_SECRET",
-        "PHOT0HUMAN_ALLOWED_ORIGINS": "https://stguy67.github.io"
-      }
-    }
-  }
-}
-```
+OAuth metadata endpoints:
 
-Use the same token in the PhotoHuman URL fragment. The standalone `npm start` command is useful for development; MCP clients normally launch `server.js` directly.
+- `/.well-known/oauth-protected-resource/mcp`
+- `/.well-known/oauth-authorization-server`
+- `/register`, `/authorize`, and `/token`
+
+OAuth access tokens are signed and scoped to this MCP resource. Client registrations and issued access tokens survive a process restart while the Render secret remains unchanged; short-lived authorization codes do not. Rotating the Render secret invalidates existing OAuth connections and browser pairings.
+
+### Connect another MCP client
+
+Use the same HTTPS MCP URL and OAuth authorization-code/PKCE flow. Clients that only support a manually supplied static Bearer token are not compatible with this remote endpoint.
 
 ## Tools
 
@@ -66,54 +59,13 @@ Use the same token in the PhotoHuman URL fragment. The standalone `npm start` co
 - `export_current_character_glb`
 - `get_export_status`
 
-Photo-derived character creation requires `consent: true`. Exporting a photo-derived character requires `consentToExport: true`. Images must be PNG, JPEG or WebP data URLs and are processed in the browser. The MCP server never receives the original photo after the browser has decoded it.
+All tools require the `photohuman` OAuth scope. Photo-derived character creation requires explicit consent, and photo-derived exports require explicit export permission.
 
-GLBs are written to `mcp/output/` by default. Existing files are never overwritten. The exporter validates the GLB header, embedded JSON, mesh primitives, skeleton skin and embedded images before saving.
+## Security and limitations
 
-## Security
-
-- WebSocket server binds to loopback only.
-- Browser origin must exactly match `PHOT0HUMAN_ALLOWED_ORIGINS`.
-- Pairing token is checked using constant-time comparison.
-- Token is passed in the URL fragment and removed from browser history immediately after pairing.
-- No public bridge endpoint is created.
-- Do not expose port 8765 through a tunnel or reverse proxy.
-
-
-## Remote MCP deployment
-
-The remote service exposes a Streamable HTTP MCP endpoint at `https://YOUR-HOST/mcp`, a browser WebSocket relay at `wss://YOUR-HOST/bridge`, and a health check at `https://YOUR-HOST/health`. Deploy it as a long-running Node service (for example, a Railway or Render web service using `mcp/Dockerfile`). Do not deploy this process as a Vercel serverless function: the browser relay requires a persistent WebSocket connection.
-
-### Required host environment
-
-- `PHOT0HUMAN_MCP_TOKEN`: a random secret of at least 32 characters. Use the same value for MCP Bearer authentication and browser pairing.
-- `PHOT0HUMAN_ALLOWED_ORIGINS`: exact PhotoHuman origin, for example `https://stguy67.github.io` (no path and no wildcard).
-- `PORT`: supplied by the hosting platform; defaults to 3000.
-
-Keep the token private. Do not put it in a public repository, screenshots, or shared prompts. Use the host's secret/environment-variable settings.
-
-### Pair the PhotoHuman browser
-
-After deployment, open PhotoHuman with both parameters in its URL fragment (replace the host and token):
-
-```
-https://stguy67.github.io/photohuman.absar/#mcp-token=YOUR_SECRET&mcp-bridge=wss%3A%2F%2FYOUR-HOST%2Fbridge
-```
-
-The fragment is read by the browser and removed from the address bar. Keep the PhotoHuman tab open while using MCP.
-
-### Connect an MCP client
-
-- **MCP URL:** `https://YOUR-HOST/mcp`
-- **Authentication:** HTTP Bearer token, using the same `PHOT0HUMAN_MCP_TOKEN` value.
-
-In Claude, add a custom remote connector with the MCP URL and bearer-token authentication if that Claude client/workspace supports custom remote MCP connectors. In ChatGPT, add a remote MCP connector in the supported developer/app configuration and provide the URL and bearer token where available. Client availability and authentication UI vary by plan and workspace.
-
-### Important deployment notes
-
-- This is a persistent Node service, not a static website. The host must support outbound/inbound WebSocket upgrades.
-- The browser bridge only accepts WebSocket connections whose browser Origin exactly matches `PHOT0HUMAN_ALLOWED_ORIGINS`.
-- The remote MCP endpoint requires an Authorization Bearer header on every request.
-- Use HTTPS/WSS in production. Never disable authentication or use wildcard origins.
-- The current service is single-browser/single-user: a newly paired browser replaces the previous browser session. Do not share the endpoint token.
-- The endpoint and code are not considered production-verified until deployed and tested with a real MCP client and a real GLB export.
+- Browser pairing uses a separate high-entropy secret in the URL fragment; it is never sent to the static website server.
+- Browser Origin must exactly match `PHOT0HUMAN_ALLOWED_ORIGINS`.
+- OAuth uses authorization code + PKCE (S256), registered redirect URIs, short-lived one-time authorization codes, and signed resource-scoped access tokens.
+- The current bridge supports one paired browser at a time; a new tab replaces the previous paired tab.
+- GLB download links expire after 15 minutes. Render's temporary filesystem may lose exported files after a restart or instance replacement.
+- The service is not considered fully verified until ChatGPT completes OAuth, the browser pairs, and a real GLB export is validated end to end.
