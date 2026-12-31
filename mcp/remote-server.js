@@ -109,11 +109,16 @@ mcp.registerTool('get_export_status',{_meta: { securitySchemes: [{ type: 'oauth2
 
 return mcp;
 }
-let headlessStatus = { state: 'starting' };
+let headlessStatus = { state: process.env.PHOT0HUMAN_CDP_URL ? 'starting' : 'waiting-for-remote-browser' };
 server.listen(port,'0.0.0.0',()=>{
   process.stdout.write('PhotoHuman remote MCP listening on '+port+'\\n');
+  const cdpUrl = process.env.PHOT0HUMAN_CDP_URL;
+  if (!cdpUrl) {
+    process.stdout.write('[headless-photo] waiting for PHOT0HUMAN_CDP_URL; no local Chromium will be started.\\n');
+    return;
+  }
   const siteUrl = process.env.PHOT0HUMAN_SITE_URL || 'https://stguy67.github.io/photohuman.absar/';
-  startHeadlessPhotoHuman({ token, port, siteUrl, bridgeUrl: publicUrl.replace(/^https:/, 'wss:') + '/bridge', onStatus: s => {
+  startHeadlessPhotoHuman({ token, siteUrl, cdpUrl, bridgeUrl: publicUrl.replace(/^https:/, 'wss:') + '/bridge', onStatus: s => {
     headlessStatus = { ...s, at: new Date().toISOString() };
     process.stdout.write('[headless-photo] '+JSON.stringify(headlessStatus)+'\\n');
   }}).catch(e => process.stderr.write('[headless-photo] worker failed: '+e.message+'\\n'));
