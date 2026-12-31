@@ -48,6 +48,9 @@ const server = createServer(async (req,res) => {
   try {
     for await (const chunk of req) { raw += chunk; if (raw.length > 220*1024*1024) throw new Error('Request too large'); }
     const body=raw ? JSON.parse(raw) : undefined;
+    const mcp = createMcpServer();
+    const transport = new StreamableHTTPServerTransport({sessionIdGenerator:undefined});
+    await mcp.connect(transport);
     await transport.handleRequest(req,res,body);
   } catch(e) { if (!res.headersSent) { res.writeHead(400,{'content-type':'application/json'}); res.end(JSON.stringify({error:e.message})); } }
 });
@@ -83,6 +86,7 @@ function call(method,args={},timeoutMs=180000) {
 }
 const out = value => ({content:[{type:'text',text:JSON.stringify(value,null,2)}]});
 const fail = e => ({isError:true,content:[{type:'text',text:e?.message||String(e)}]});
+function createMcpServer() {
 const mcp = new McpServer({name:'photohuman-remote-mcp',version:'1.0.0'});
 mcp.registerTool('get_engine_status',{_meta: { securitySchemes: [{ type: 'oauth2', flows: { authorizationCode: { authorizationUrl: publicUrl + '/authorize', tokenUrl: publicUrl + '/token', scopes: { photohuman: 'Control the paired PhotoHuman creator and export GLB files' } } } }] }, description:'Check PhotoHuman browser pairing and current character status.'},async()=>{try{return out({bridgeConnected:!!browser,...await call('get_engine_status',{},10000)});}catch(e){return fail(e);}});
 mcp.registerTool('list_characters',{_meta: { securitySchemes: [{ type: 'oauth2', flows: { authorizationCode: { authorizationUrl: publicUrl + '/authorize', tokenUrl: publicUrl + '/token', scopes: { photohuman: 'Control the paired PhotoHuman creator and export GLB files' } } } }] }, description:'List available PhotoHuman characters.'},async()=>{try{return out(await call('list_characters',{},15000));}catch(e){return fail(e);}});
@@ -92,8 +96,8 @@ mcp.registerTool('update_character_settings',{_meta: { securitySchemes: [{ type:
 mcp.registerTool('export_current_character_glb',{_meta: { securitySchemes: [{ type: 'oauth2', flows: { authorizationCode: { authorizationUrl: publicUrl + '/authorize', tokenUrl: publicUrl + '/token', scopes: { photohuman: 'Control the paired PhotoHuman creator and export GLB files' } } } }] }, description:'Export the current character as a validated GLB. Photo-derived characters require explicit export permission.',inputSchema:{consentToExport:z.boolean().default(false)}},async({consentToExport})=>{lastExport={status:'running',progress:0,file:null,error:null};try{const payload=await call('export_current_character_glb',{consentToExport},300000);const saved=await saveAndValidateGlb({base64:payload.base64,filename:payload.filename,outputDir:process.env.PHOT0HUMAN_OUTPUT_DIR||'/tmp/photohuman-output'});const downloadToken=randomBytes(32).toString('hex');downloads.set(downloadToken,{path:saved.path,filename:saved.filename,expires:Date.now()+15*60*1000});lastExport={status:'complete',progress:1,file:saved.filename,error:null};const {base64,...meta}=payload;return out({saved:{filename:saved.filename,bytes:saved.bytes},downloadUrl:publicBaseUrl+'/exports/'+downloadToken,downloadExpiresInSeconds:900,...meta,validation:saved});}catch(e){lastExport={status:'error',progress:0,file:null,error:e.message};return fail(e);}});
 mcp.registerTool('get_export_status',{_meta: { securitySchemes: [{ type: 'oauth2', flows: { authorizationCode: { authorizationUrl: publicUrl + '/authorize', tokenUrl: publicUrl + '/token', scopes: { photohuman: 'Control the paired PhotoHuman creator and export GLB files' } } } }] }, description:'Read the latest GLB export status.'},async()=>out({server:lastExport,bridgeConnected:!!browser}));
 
-const transport = new StreamableHTTPServerTransport({sessionIdGenerator:undefined});
-await mcp.connect(transport);
+return mcp;
+}
 server.listen(port,'0.0.0.0',()=>process.stdout.write('PhotoHuman remote MCP listening on '+port+'\n'));
 process.on('SIGTERM',()=>{for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error('Server shutting down'));}wss.close();server.close();});
 process.on('SIGINT',()=>{wss.close();server.close();});
