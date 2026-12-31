@@ -2,7 +2,7 @@ name: PhotoHuman MCP checks
 
 on:
   push:
-    branches: [feature/photohuman-mcp]
+    branches: [feature/photohuman-mcp, experiment/headless-photohuman-worker]
     paths:
       - 'mcp/**'
       - '.github/workflows/mcp-check.yml'
@@ -26,6 +26,7 @@ jobs:
         working-directory: mcp
         run: |
           node --check remote-server.js
+          node --check headless-browser.js
           node --check oauth.js
           node --check oauth-smoke-test.js
           node --check export-manager.js
