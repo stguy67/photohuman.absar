@@ -18,7 +18,7 @@ export function connectPhotoHumanBridge({engine, store, app}) {
   const ws = new WebSocket('ws://127.0.0.1:8765/?token=' + encodeURIComponent(token));
   let exportState = {status:'idle', progress:0, file:null, error:null};
   const status = () => ({connected: ws.readyState===WebSocket.OPEN, ready: !!engine.people?.current, storage: engine.people?.storage || 'unknown', current: engine.people?.current ? {id:engine.people.current.id,name:engine.people.current.name,local:!!engine.people.current.local} : null, export:{...exportState}});
-  const send = (id, ok, result, error) => ws.send(JSON.stringify({id,ok,result,error}));
+  // A long photo/export job may outlive the local MCP client connection. Progress delivery must never abort the actual browser job.\n  const emit = message => { if (ws.readyState === WebSocket.OPEN) { try { ws.send(JSON.stringify(message)); } catch (e) { console.warn('PhotoHuman bridge message could not be sent:', e); } } };\n  const send = (id, ok, result, error) => emit({id,ok,result,error});
   const handle = async m => {
     const {id, method, args={}} = m || {};
     try {
@@ -32,7 +32,7 @@ export function connectPhotoHumanBridge({engine, store, app}) {
         if (args.consent !== true) throw new Error('Explicit consent is required. Use only your own photo or an adult’s photo with their permission.');
         const blob=fromDataUrl(args.imageDataUrl);
         exportState={status:'idle',progress:0,file:null,error:null};
-        const p=await engine.people.fromPhoto(blob,{onStep:(step,info)=>{ws.send(JSON.stringify({event:'progress',task:'create_character_from_image',step,fraction:info?.fraction??null}));},choose:async faces=>{if(!faces?.length) throw new Error('No face found.'); return 0;}});
+        const p=await engine.people.fromPhoto(blob,{onStep:(step,info)=>{emit({event:'progress',task:'create_character_from_image',step,fraction:info?.fraction??null});},choose:async faces=>{if(!faces?.length) throw new Error('No face found.'); return 0;}});
         result={id:p.id,name:p.name,local:true};
       } else if (method==='update_character_settings') {
         if (!engine.people.current) throw new Error('No character is loaded.');
@@ -55,7 +55,7 @@ export function connectPhotoHumanBridge({engine, store, app}) {
         const was=app?.paused, acting=engine.acting;
         acting?.pause?.(true); if(app) app.paused=true;
         let blob;
-        try { blob=await exportModel(engine,{signal:undefined,onProgress:f=>{exportState.progress=f;ws.send(JSON.stringify({event:'progress',task:'export',fraction:f}));}}); }
+        try { blob=await exportModel(engine,{signal:undefined,onProgress:f=>{exportState.progress=f;emit({event:'progress',task:'export',fraction:f});}}); }
         finally { if(app) app.paused=was; acting?.pause?.(false); }
         const bytes=new Uint8Array(await blob.arrayBuffer());
         exportState={status:'ready',progress:1,file:null,error:null};
@@ -65,7 +65,7 @@ export function connectPhotoHumanBridge({engine, store, app}) {
       send(id,true,result);
     } catch(e) { if(method==='export_current_character_glb') exportState={status:'error',progress:exportState.progress,file:null,error:e.message}; send(id,false,null,e?.message||String(e)); }
   };
-  ws.addEventListener('open',()=>ws.send(JSON.stringify({event:'ready',status:status()})));
+  ws.addEventListener('open',()=>emit({event:'ready',status:status()}));
   ws.addEventListener('message',e=>{try{void handle(JSON.parse(e.data));}catch(err){console.error('PhotoHuman bridge:',err);}});
   ws.addEventListener('close',()=>console.info('PhotoHuman local MCP bridge disconnected.'));
   return {status, close:()=>ws.close()};
