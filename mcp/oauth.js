@@ -1,0 +1,193 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+
+const SCOPE = 'photohuman';
+const CODE_TTL_MS = 5 * 60 * 1000;
+const TOKEN_TTL_MS = 60 * 60 * 1000;
+
+const random = (bytes = 32) => randomBytes(bytes).toString('base64url');
+const sha256 = value => createHash('sha256').update(value).digest('base64url');
+const same = (a, b) => {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+const sendJson = (res, status, body, headers = {}) => {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
+  res.end(JSON.stringify(body));
+};
+const readForm = async req => {
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 64 * 1024) throw new Error('Request too large');
+  }
+  return new URLSearchParams(raw);
+};
+const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+export function createOAuthAuth({ issuer, resource }) {
+  const clients = new Map();
+  const requests = new Map();
+  const codes = new Map();
+  const accessTokens = new Map();
+
+  const metadata = {
+    issuer,
+    authorization_endpoint: issuer + '/authorize',
+    token_endpoint: issuer + '/token',
+    registration_endpoint: issuer + '/register',
+    response_types_supported: ['code'],
+    response_modes_supported: ['query'],
+    grant_types_supported: ['authorization_code'],
+    token_endpoint_auth_methods_supported: ['none'],
+    code_challenge_methods_supported: ['S256'],
+    scopes_supported: [SCOPE],
+    client_id_metadata_document_supported: false
+  };
+
+  const protectedResource = {
+    resource,
+    authorization_servers: [issuer],
+    bearer_methods_supported: ['header'],
+    scopes_supported: [SCOPE]
+  };
+
+  async function handle(req, res, url) {
+    if (url.pathname === '/.well-known/oauth-authorization-server' && req.method === 'GET') {
+      return sendJson(res, 200, metadata);
+    }
+    if ((url.pathname === '/.well-known/oauth-protected-resource' ||
+         url.pathname === '/.well-known/oauth-protected-resource/mcp') && req.method === 'GET') {
+      return sendJson(res, 200, protectedResource);
+    }
+
+    if (url.pathname === '/register' && req.method === 'POST') {
+      let body;
+      try {
+        let raw = '';
+        for await (const chunk of req) {
+          raw += chunk;
+          if (raw.length > 64 * 1024) throw new Error('Request too large');
+        }
+        body = JSON.parse(raw || '{}');
+      } catch {
+        return sendJson(res, 400, { error: 'invalid_client_metadata' });
+      }
+      const redirects = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
+      if (!redirects.length || redirects.length > 20 || redirects.some(uri => {
+        try {
+          const parsed = new URL(uri);
+          return !(parsed.protocol === 'https:' || parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+        } catch { return true; }
+      })) return sendJson(res, 400, { error: 'invalid_redirect_uri' });
+      const grantTypes = body.grant_types || ['authorization_code'];
+      const responseTypes = body.response_types || ['code'];
+      if (!grantTypes.includes('authorization_code') || !responseTypes.includes('code') ||
+          (body.token_endpoint_auth_method && body.token_endpoint_auth_method !== 'none')) {
+        return sendJson(res, 400, { error: 'invalid_client_metadata' });
+      }
+      const clientId = random(24);
+      const client = {
+        client_id: clientId,
+        client_name: typeof body.client_name === 'string' ? body.client_name.slice(0, 120) : 'MCP client',
+        redirect_uris: redirects,
+        grant_types: ['authorization_code'],
+        response_types: ['code'],
+        token_endpoint_auth_method: 'none'
+      };
+      clients.set(clientId, client);
+      return sendJson(res, 201, client);
+    }
+
+    if (url.pathname === '/authorize' && req.method === 'GET') {
+      const p = url.searchParams;
+      const client = clients.get(p.get('client_id'));
+      const redirectUri = p.get('redirect_uri');
+      const challenge = p.get('code_challenge');
+      const valid = client && client.redirect_uris.includes(redirectUri) &&
+        p.get('response_type') === 'code' && p.get('code_challenge_method') === 'S256' &&
+        /^[A-Za-z0-9_-]{43}$/.test(challenge || '') && p.get('resource') === resource &&
+        (!p.get('scope') || p.get('scope').split(' ').includes(SCOPE));
+      if (!valid) return sendJson(res, 400, { error: 'invalid_request', error_description: 'Invalid client, redirect URI, resource, or PKCE parameters.' });
+      const id = random(24);
+      requests.set(id, {
+        clientId: client.client_id, redirectUri, challenge, state: p.get('state') || '',
+        resource, expires: Date.now() + CODE_TTL_MS
+      });
+      const page = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Authorize PhotoHuman</title><style>body{font:16px system-ui;background:#f5f5f5;color:#171717;display:grid;place-items:center;min-height:100vh;margin:0}.card{background:white;padding:28px;border-radius:16px;max-width:420px;margin:20px;box-shadow:0 8px 30px #0001}button{padding:12px 18px;border:0;border-radius:9px;background:#171717;color:white;font-weight:600}button.deny{background:#eee;color:#171717;margin-left:8px}</style></head><body><main class="card"><h1>Connect PhotoHuman?</h1><p><strong>${html(client.client_name)}</strong> is requesting permission to use your PhotoHuman character creator.</p><p>It can inspect the current character, change character settings, create a character from an image you provide, and export GLB files.</p><p>Only approve if you initiated this connection.</p><form method="post" action="/authorize"><input type="hidden" name="request_id" value="${html(id)}"><button name="decision" value="approve">Approve access</button><button class="deny" name="decision" value="deny">Cancel</button></form></main></body></html>`;
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff' });
+      return res.end(page);
+    }
+
+    if (url.pathname === '/authorize' && req.method === 'POST') {
+      let form;
+      try { form = await readForm(req); } catch { return sendJson(res, 400, { error: 'invalid_request' }); }
+      const id = form.get('request_id');
+      const transaction = requests.get(id);
+      requests.delete(id);
+      if (!transaction || transaction.expires < Date.now()) return sendJson(res, 400, { error: 'invalid_request', error_description: 'Authorization request expired. Start again.' });
+      const target = new URL(transaction.redirectUri);
+      if (form.get('decision') !== 'approve') {
+        target.searchParams.set('error', 'access_denied');
+        if (transaction.state) target.searchParams.set('state', transaction.state);
+        res.writeHead(302, { location: target.toString(), 'cache-control': 'no-store' });
+        return res.end();
+      }
+      const code = random(32);
+      codes.set(sha256(code), { ...transaction, expires: Date.now() + CODE_TTL_MS });
+      target.searchParams.set('code', code);
+      if (transaction.state) target.searchParams.set('state', transaction.state);
+      res.writeHead(302, { location: target.toString(), 'cache-control': 'no-store' });
+      return res.end();
+    }
+
+    if (url.pathname === '/token' && req.method === 'POST') {
+      let form;
+      try { form = await readForm(req); } catch { return sendJson(res, 400, { error: 'invalid_request' }); }
+      if (form.get('grant_type') !== 'authorization_code') return sendJson(res, 400, { error: 'unsupported_grant_type' });
+      const codeHash = sha256(form.get('code') || '');
+      const grant = codes.get(codeHash);
+      codes.delete(codeHash);
+      const client = clients.get(form.get('client_id'));
+      const verifier = form.get('code_verifier') || '';
+      const validVerifier = /^[A-Za-z0-9._~-]{43,128}$/.test(verifier);
+      if (!grant || grant.expires < Date.now() || !client || grant.clientId !== client.client_id ||
+          grant.redirectUri !== form.get('redirect_uri') || grant.resource !== form.get('resource') ||
+          !validVerifier || !same(sha256(verifier), grant.challenge)) {
+        return sendJson(res, 400, { error: 'invalid_grant' });
+      }
+      const accessToken = random(32);
+      accessTokens.set(sha256(accessToken), {
+        clientId: client.client_id, resource: grant.resource, scope: SCOPE,
+        expires: Date.now() + TOKEN_TTL_MS
+      });
+      return sendJson(res, 200, {
+        access_token: accessToken,
+        token_type: 'Bearer',
+        expires_in: TOKEN_TTL_MS / 1000,
+        scope: SCOPE
+      });
+    }
+    return false;
+  }
+
+  function authenticate(req) {
+    const header = req.headers.authorization || '';
+    const match = /^Bearer\s+(.+)$/i.exec(header);
+    if (!match) return null;
+    const record = accessTokens.get(sha256(match[1]));
+    if (!record || record.expires <= Date.now() || record.resource !== resource || record.scope !== SCOPE) return null;
+    return record;
+  }
+
+  function challenge(res) {
+    res.writeHead(401, {
+      'content-type': 'application/json',
+      'www-authenticate': `Bearer resource_metadata="${issuer}/.well-known/oauth-protected-resource/mcp", scope="${SCOPE}"`,
+      'cache-control': 'no-store'
+    });
+    res.end(JSON.stringify({ error: 'unauthorized', message: 'Connect PhotoHuman using OAuth.' }));
+  }
+
+  return { handle, authenticate, challenge };
+}
