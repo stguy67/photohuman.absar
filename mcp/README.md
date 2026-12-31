@@ -78,3 +78,42 @@ GLBs are written to `mcp/output/` by default. Existing files are never overwritt
 - Token is passed in the URL fragment and removed from browser history immediately after pairing.
 - No public bridge endpoint is created.
 - Do not expose port 8765 through a tunnel or reverse proxy.
+
+
+## Remote MCP deployment
+
+The remote service exposes a Streamable HTTP MCP endpoint at `https://YOUR-HOST/mcp`, a browser WebSocket relay at `wss://YOUR-HOST/bridge`, and a health check at `https://YOUR-HOST/health`. Deploy it as a long-running Node service (for example, a Railway or Render web service using `mcp/Dockerfile`). Do not deploy this process as a Vercel serverless function: the browser relay requires a persistent WebSocket connection.
+
+### Required host environment
+
+- `PHOT0HUMAN_MCP_TOKEN`: a random secret of at least 32 characters. Use the same value for MCP Bearer authentication and browser pairing.
+- `PHOT0HUMAN_ALLOWED_ORIGINS`: exact PhotoHuman origin, for example `https://stguy67.github.io` (no path and no wildcard).
+- `PORT`: supplied by the hosting platform; defaults to 3000.
+
+Keep the token private. Do not put it in a public repository, screenshots, or shared prompts. Use the host's secret/environment-variable settings.
+
+### Pair the PhotoHuman browser
+
+After deployment, open PhotoHuman with both parameters in its URL fragment (replace the host and token):
+
+```
+https://stguy67.github.io/photohuman.absar/#mcp-token=YOUR_SECRET&mcp-bridge=wss%3A%2F%2FYOUR-HOST%2Fbridge
+```
+
+The fragment is read by the browser and removed from the address bar. Keep the PhotoHuman tab open while using MCP.
+
+### Connect an MCP client
+
+- **MCP URL:** `https://YOUR-HOST/mcp`
+- **Authentication:** HTTP Bearer token, using the same `PHOT0HUMAN_MCP_TOKEN` value.
+
+In Claude, add a custom remote connector with the MCP URL and bearer-token authentication if that Claude client/workspace supports custom remote MCP connectors. In ChatGPT, add a remote MCP connector in the supported developer/app configuration and provide the URL and bearer token where available. Client availability and authentication UI vary by plan and workspace.
+
+### Important deployment notes
+
+- This is a persistent Node service, not a static website. The host must support outbound/inbound WebSocket upgrades.
+- The browser bridge only accepts WebSocket connections whose browser Origin exactly matches `PHOT0HUMAN_ALLOWED_ORIGINS`.
+- The remote MCP endpoint requires an Authorization Bearer header on every request.
+- Use HTTPS/WSS in production. Never disable authentication or use wildcard origins.
+- The current service is single-browser/single-user: a newly paired browser replaces the previous browser session. Do not share the endpoint token.
+- The endpoint and code are not considered production-verified until deployed and tested with a real MCP client and a real GLB export.
