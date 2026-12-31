@@ -1,5 +1,6 @@
 # Publishes main and the MCP preview branch to GitHub Pages.
 # The preview branch is published without merging it into main.
+# Actions are enabled; this commit triggers the first preview deployment.
 # Needs Settings > Pages > Source: GitHub Actions.
 name: GitHub Pages
 
