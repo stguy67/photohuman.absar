@@ -40,7 +40,9 @@ const server = createServer(async (req,res) => {
   if (oauthHandled !== false) return;
   publicBaseUrl = (req.headers['x-forwarded-proto'] || 'https') + '://' + req.headers.host;
   if (url.pathname !== '/mcp') { res.writeHead(404); res.end('Not found'); return; }
-  if (!oauth.authenticate(req)) { oauth.challenge(res); return; }
+  const oauthClient = oauth.authenticate(req);
+  const bearerClient = equal(req.headers.authorization?.replace(/^Bearer\\s+/i,''), token);
+  if (!oauthClient && !bearerClient) { oauth.challenge(res); return; }
   if (req.method === 'GET' || req.method === 'DELETE') { res.writeHead(405,{'allow':'POST'}); res.end('Method not allowed'); return; }
   let raw='';
   try {
