@@ -58,9 +58,19 @@ const server = createServer(async (req,res) => {
 const wss = new WebSocketServer({noServer:true,maxPayload:128*1024*1024});
 server.on('upgrade',(req,socket,head)=>{
   const url=new URL(req.url,'https://mcp.local');
-  if(url.pathname!=='/bridge' || !equal(url.searchParams.get('token'),token) || !origins.has(req.headers.origin)) {
+  if(url.pathname!=='/bridge') {
+    console.warn('[bridge] rejected: wrong path');
     socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return;
   }
+  if(!equal(url.searchParams.get('token'),token)) {
+    console.warn('[bridge] rejected: pairing token mismatch');
+    socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return;
+  }
+  if(!origins.has(req.headers.origin)) {
+    console.warn('[bridge] rejected: origin not allowed:', req.headers.origin || '(missing)');
+    socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return;
+  }
+  console.log('[bridge] WebSocket upgrade accepted from', req.headers.origin);
   wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));
 });
 wss.on('connection',ws=>{
