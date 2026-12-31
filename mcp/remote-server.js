@@ -12,7 +12,7 @@ const token = process.env.PHOT0HUMAN_MCP_TOKEN;
 const origins = new Set((process.env.PHOT0HUMAN_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean));
 const port = Number(process.env.PORT || 3000);
 const publicUrl = (process.env.PHOT0HUMAN_PUBLIC_URL || 'https://photohuman-remote-mcp.onrender.com').replace(/\/$/, '');
-const oauth = createOAuthAuth({ issuer: publicUrl, resource: publicUrl + '/mcp' });
+const oauth = createOAuthAuth({ issuer: publicUrl, resource: publicUrl + '/mcp', secret: token });
 if (!token || token.length < 32) throw new Error('Set PHOT0HUMAN_MCP_TOKEN to at least 32 characters.');
 if (!origins.size) throw new Error('Set PHOT0HUMAN_ALLOWED_ORIGINS to the exact PhotoHuman app origin.');
 
