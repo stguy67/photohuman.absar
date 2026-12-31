@@ -19,7 +19,8 @@ export async function saveAndValidateGlb({base64,filename,outputDir}) {
   if(typeof base64!=='string'||base64.length>180*1024*1024) throw new Error('GLB payload is missing or too large.');
   const data=Buffer.from(base64,'base64'), stats=inspectGlb(data);
   if(!stats.meshes||!stats.primitives) throw new Error('GLB contains no mesh primitives.');
-  if(!stats.skins) throw new Error('GLB has no skeleton skin.');
+  if(!stats.skins || !stats.joints) throw new Error('GLB has no usable skeleton skin or joints.');
+  if(!stats.morphTargets) throw new Error('GLB has no facial morph targets.');
   if(!stats.images) throw new Error('GLB has no embedded texture images.');
   const dir=path.resolve(outputDir); await mkdir(dir,{recursive:true});
   const name=safeFilename(filename), target=path.join(dir,name);
