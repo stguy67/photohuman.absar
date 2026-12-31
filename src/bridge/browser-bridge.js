@@ -22,7 +22,8 @@ export function connectPhotoHumanBridge({engine, store, app}) {
   const ws = new WebSocket(target.toString());
   let exportState = {status:'idle', progress:0, file:null, error:null};
   const status = () => ({connected: ws.readyState===WebSocket.OPEN, ready: !!engine.people?.current, storage: engine.people?.storage || 'unknown', current: engine.people?.current ? {id:engine.people.current.id,name:engine.people.current.name,local:!!engine.people.current.local} : null, export:{...exportState}});
-  // A long photo/export job may outlive the local MCP client connection. Progress delivery must never abort the actual browser job.\n  const emit = message => { if (ws.readyState === WebSocket.OPEN) { try { ws.send(JSON.stringify(message)); } catch (e) { console.warn('PhotoHuman bridge message could not be sent:', e); } } };
+  // A long photo/export job may outlive the local MCP client connection. Progress delivery must never abort the actual browser job.
+  const emit = message => { if (ws.readyState === WebSocket.OPEN) { try { ws.send(JSON.stringify(message)); } catch (e) { console.warn('PhotoHuman bridge message could not be sent:', e); } } };
   const send = (id, ok, result, error) => emit({id,ok,result,error});
   const handle = async m => {
     const {id, method, args={}} = m || {};
