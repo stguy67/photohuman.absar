@@ -72,7 +72,7 @@ export function connectPhotoHumanBridge({engine, store, app}) {
     } catch(e) { if(method==='export_current_character_glb') exportState={status:'error',progress:exportState.progress,file:null,error:e.message}; send(id,false,null,e?.message||String(e)); }
   };
   ws.addEventListener('open',()=>emit({event:'ready',status:status()}));
-  ws.addEventListener('message',e=>{try{void handle(JSON.parse(e.data));}catch(err){console.error('PhotoHuman bridge:',err);}});
+  ws.addEventListener('message',e=>{try{const message=JSON.parse(e.data);if(message?.event==='keepalive'){emit({event:'keepalive'});return;}void handle(message);}catch(err){console.error('PhotoHuman bridge:',err);}});
   ws.addEventListener('close',()=>console.info('PhotoHuman local MCP bridge disconnected.'));
   return {status, close:()=>ws.close()};
 }
