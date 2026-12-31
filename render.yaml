@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: photohuman-remote-mcp
+    runtime: docker
+    dockerfilePath: ./mcp/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PHOT0HUMAN_MCP_TOKEN
+        generateValue: true
+      - key: PHOT0HUMAN_ALLOWED_ORIGINS
+        value: https://stguy67.github.io
