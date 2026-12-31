@@ -122,9 +122,30 @@ export function createOAuthAuth({ issuer, resource, secret }) {
         type: 'authorization_request', clientId: client.client_id, redirectUri, challenge,
         state: p.get('state') || '', resource, expires: Date.now() + CODE_TTL_MS
       });
-      const page = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Authorize PhotoHuman</title><style>body{font:16px system-ui;background:#f5f5f5;color:#171717;display:grid;place-items:center;min-height:100vh;margin:0}.card{background:white;padding:28px;border-radius:16px;max-width:420px;margin:20px;box-shadow:0 8px 30px #0001}button{display:inline-block;padding:14px 20px;border:0;border-radius:9px;background:#171717;color:white;font:600 16px system-ui;cursor:pointer;touch-action:manipulation;pointer-events:auto;-webkit-appearance:none;appearance:none;position:relative;z-index:2}button.deny{background:#eee;color:#171717;margin-left:8px}</style></head><body><main class="card"><h1>Connect PhotoHuman?</h1><p><strong>${html(client.client_name)}</strong> is requesting permission to use your PhotoHuman character creator.</p><p>It can inspect the current character, change character settings, create a character from an image you provide, and export GLB files.</p><p>Only approve if you initiated this connection.</p><form method="post" action="/authorize"><input type="hidden" name="request_id" value="${html(id)}"><button type="submit" name="decision" value="approve">Approve access</button><button type="submit" class="deny" name="decision" value="deny">Cancel</button></form></main></body></html>`;
+      const page = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Authorize PhotoHuman</title><style>body{font:16px system-ui;background:#f5f5f5;color:#171717;display:grid;place-items:center;min-height:100vh;margin:0}.card{background:white;padding:28px;border-radius:16px;max-width:420px;margin:20px;box-shadow:0 8px 30px #0001}button{display:inline-block;padding:14px 20px;border:0;border-radius:9px;background:#171717;color:white;font:600 16px system-ui;cursor:pointer;touch-action:manipulation;pointer-events:auto;-webkit-appearance:none;appearance:none;position:relative;z-index:2}button.deny{background:#eee;color:#171717;margin-left:8px}a.approve,a.deny{display:inline-block;padding:14px 20px;border-radius:9px;background:#171717;color:white;text-decoration:none;font:600 16px system-ui;position:relative;z-index:3;touch-action:manipulation}a.deny{background:#eee;color:#171717;margin-left:8px}</style></head><body><main class="card"><h1>Connect PhotoHuman?</h1><p><strong>${html(client.client_name)}</strong> is requesting permission to use your PhotoHuman character creator.</p><p>It can inspect the current character, change character settings, create a character from an image you provide, and export GLB files.</p><p>Only approve if you initiated this connection.</p><p><a class="approve" href="/authorize/decision?request_id=${encodeURIComponent(id)}&decision=approve">Approve access</a> <a class="deny" href="/authorize/decision?request_id=${encodeURIComponent(id)}&decision=deny">Cancel</a></p><form method="post" action="/authorize"><input type="hidden" name="request_id" value="${html(id)}"><button type="submit" name="decision" value="approve">Approve using form</button></form></main></body></html>`;
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff' });
       return res.end(page);
+    }
+
+    if (url.pathname === '/authorize/decision' && req.method === 'GET') {
+      const transaction = verify(url.searchParams.get('request_id'));
+      if (!transaction || transaction.type !== 'authorization_request' || transaction.expires < Date.now()) {
+        return sendJson(res, 400, { error: 'invalid_request', error_description: 'Authorization request expired. Start again.' });
+      }
+      const target = new URL(transaction.redirectUri);
+      if (url.searchParams.get('decision') !== 'approve') {
+        target.searchParams.set('error', 'access_denied');
+      } else {
+        const code = sign({
+          type: 'authorization_code', clientId: transaction.clientId, redirectUri: transaction.redirectUri,
+          challenge: transaction.challenge, state: transaction.state, resource: transaction.resource,
+          expires: Date.now() + CODE_TTL_MS, nonce: random(16)
+        });
+        target.searchParams.set('code', code);
+      }
+      if (transaction.state) target.searchParams.set('state', transaction.state);
+      res.writeHead(302, { location: target.toString(), 'cache-control': 'no-store' });
+      return res.end();
     }
 
     if (url.pathname === '/authorize' && req.method === 'POST') {
