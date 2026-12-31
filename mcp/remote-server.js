@@ -6,10 +6,13 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { saveAndValidateGlb } from './export-manager.js';
+import { createOAuthAuth } from './oauth.js';
 
 const token = process.env.PHOT0HUMAN_MCP_TOKEN;
 const origins = new Set((process.env.PHOT0HUMAN_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean));
 const port = Number(process.env.PORT || 3000);
+const publicUrl = (process.env.PHOT0HUMAN_PUBLIC_URL || 'https://photohuman-remote-mcp.onrender.com').replace(/\/$/, '');
+const oauth = createOAuthAuth({ issuer: publicUrl, resource: publicUrl + '/mcp' });
 if (!token || token.length < 32) throw new Error('Set PHOT0HUMAN_MCP_TOKEN to at least 32 characters.');
 if (!origins.size) throw new Error('Set PHOT0HUMAN_ALLOWED_ORIGINS to the exact PhotoHuman app origin.');
 
@@ -33,9 +36,11 @@ const server = createServer(async (req,res) => {
     return;
   }
   if (url.pathname === '/health') { res.writeHead(200,{'content-type':'application/json'}); res.end(JSON.stringify({ok:true,bridgeConnected:!!browser})); return; }
+  const oauthHandled = await oauth.handle(req, res, url);
+  if (oauthHandled !== false) return;
   publicBaseUrl = (req.headers['x-forwarded-proto'] || 'https') + '://' + req.headers.host;
   if (url.pathname !== '/mcp') { res.writeHead(404); res.end('Not found'); return; }
-  if (!equal(req.headers.authorization?.replace(/^Bearer\s+/i,''),token)) { res.writeHead(401,{'www-authenticate':'Bearer'}); res.end('Unauthorized'); return; }
+  if (!oauth.authenticate(req)) { oauth.challenge(res); return; }
   if (req.method === 'GET' || req.method === 'DELETE') { res.writeHead(405,{'allow':'POST'}); res.end('Method not allowed'); return; }
   let raw='';
   try {
@@ -77,13 +82,13 @@ function call(method,args={},timeoutMs=180000) {
 const out = value => ({content:[{type:'text',text:JSON.stringify(value,null,2)}]});
 const fail = e => ({isError:true,content:[{type:'text',text:e?.message||String(e)}]});
 const mcp = new McpServer({name:'photohuman-remote-mcp',version:'1.0.0'});
-mcp.registerTool('get_engine_status',{description:'Check PhotoHuman browser pairing and current character status.'},async()=>{try{return out({bridgeConnected:!!browser,...await call('get_engine_status',{},10000)});}catch(e){return fail(e);}});
-mcp.registerTool('list_characters',{description:'List available PhotoHuman characters.'},async()=>{try{return out(await call('list_characters',{},15000));}catch(e){return fail(e);}});
-mcp.registerTool('get_current_character',{description:'Read the currently loaded PhotoHuman character and settings.'},async()=>{try{return out(await call('get_current_character',{},15000));}catch(e){return fail(e);}});
-mcp.registerTool('create_character_from_image',{description:'Create a character from a user-provided image. Requires consent and a photo of the user or an adult who gave permission.',inputSchema:{imageDataUrl:z.string().min(30).max(34*1024*1024),consent:z.literal(true)}},async({imageDataUrl,consent})=>{try{return out(await call('create_character_from_image',{imageDataUrl,consent},240000));}catch(e){return fail(e);}});
-mcp.registerTool('update_character_settings',{description:'Update supported appearance settings on the current character.',inputSchema:{changes:z.record(z.string(),z.union([z.number(),z.string(),z.boolean(),z.array(z.number()),z.null()])).refine(x=>Object.keys(x).length>0&&Object.keys(x).length<=80)}},async({changes})=>{try{return out(await call('update_character_settings',{changes},30000));}catch(e){return fail(e);}});
-mcp.registerTool('export_current_character_glb',{description:'Export the current character as a validated GLB. Photo-derived characters require explicit export permission.',inputSchema:{consentToExport:z.boolean().default(false)}},async({consentToExport})=>{lastExport={status:'running',progress:0,file:null,error:null};try{const payload=await call('export_current_character_glb',{consentToExport},300000);const saved=await saveAndValidateGlb({base64:payload.base64,filename:payload.filename,outputDir:process.env.PHOT0HUMAN_OUTPUT_DIR||'/tmp/photohuman-output'});const downloadToken=randomBytes(32).toString('hex');downloads.set(downloadToken,{path:saved.path,filename:saved.filename,expires:Date.now()+15*60*1000});lastExport={status:'complete',progress:1,file:saved.filename,error:null};const {base64,...meta}=payload;return out({saved:{filename:saved.filename,bytes:saved.bytes},downloadUrl:publicBaseUrl+'/exports/'+downloadToken,downloadExpiresInSeconds:900,...meta,validation:saved});}catch(e){lastExport={status:'error',progress:0,file:null,error:e.message};return fail(e);}});
-mcp.registerTool('get_export_status',{description:'Read the latest GLB export status.'},async()=>out({server:lastExport,bridgeConnected:!!browser}));
+mcp.registerTool('get_engine_status',{_meta: { securitySchemes: [{ type: 'oauth2', scopes: ['photohuman'] }] }, description:'Check PhotoHuman browser pairing and current character status.'},async()=>{try{return out({bridgeConnected:!!browser,...await call('get_engine_status',{},10000)});}catch(e){return fail(e);}});
+mcp.registerTool('list_characters',{_meta: { securitySchemes: [{ type: 'oauth2', scopes: ['photohuman'] }] }, description:'List available PhotoHuman characters.'},async()=>{try{return out(await call('list_characters',{},15000));}catch(e){return fail(e);}});
+mcp.registerTool('get_current_character',{_meta: { securitySchemes: [{ type: 'oauth2', scopes: ['photohuman'] }] }, description:'Read the currently loaded PhotoHuman character and settings.'},async()=>{try{return out(await call('get_current_character',{},15000));}catch(e){return fail(e);}});
+mcp.registerTool('create_character_from_image',{_meta: { securitySchemes: [{ type: 'oauth2', scopes: ['photohuman'] }] }, description:'Create a character from a user-provided image. Requires consent and a photo of the user or an adult who gave permission.',inputSchema:{imageDataUrl:z.string().min(30).max(34*1024*1024),consent:z.literal(true)}},async({imageDataUrl,consent})=>{try{return out(await call('create_character_from_image',{imageDataUrl,consent},240000));}catch(e){return fail(e);}});
+mcp.registerTool('update_character_settings',{_meta: { securitySchemes: [{ type: 'oauth2', scopes: ['photohuman'] }] }, description:'Update supported appearance settings on the current character.',inputSchema:{changes:z.record(z.string(),z.union([z.number(),z.string(),z.boolean(),z.array(z.number()),z.null()])).refine(x=>Object.keys(x).length>0&&Object.keys(x).length<=80)}},async({changes})=>{try{return out(await call('update_character_settings',{changes},30000));}catch(e){return fail(e);}});
+mcp.registerTool('export_current_character_glb',{_meta: { securitySchemes: [{ type: 'oauth2', scopes: ['photohuman'] }] }, description:'Export the current character as a validated GLB. Photo-derived characters require explicit export permission.',inputSchema:{consentToExport:z.boolean().default(false)}},async({consentToExport})=>{lastExport={status:'running',progress:0,file:null,error:null};try{const payload=await call('export_current_character_glb',{consentToExport},300000);const saved=await saveAndValidateGlb({base64:payload.base64,filename:payload.filename,outputDir:process.env.PHOT0HUMAN_OUTPUT_DIR||'/tmp/photohuman-output'});const downloadToken=randomBytes(32).toString('hex');downloads.set(downloadToken,{path:saved.path,filename:saved.filename,expires:Date.now()+15*60*1000});lastExport={status:'complete',progress:1,file:saved.filename,error:null};const {base64,...meta}=payload;return out({saved:{filename:saved.filename,bytes:saved.bytes},downloadUrl:publicBaseUrl+'/exports/'+downloadToken,downloadExpiresInSeconds:900,...meta,validation:saved});}catch(e){lastExport={status:'error',progress:0,file:null,error:e.message};return fail(e);}});
+mcp.registerTool('get_export_status',{_meta: { securitySchemes: [{ type: 'oauth2', scopes: ['photohuman'] }] }, description:'Read the latest GLB export status.'},async()=>out({server:lastExport,bridgeConnected:!!browser}));
 
 const transport = new StreamableHTTPServerTransport({sessionIdGenerator:undefined});
 await mcp.connect(transport);
