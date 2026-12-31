@@ -27,8 +27,7 @@ const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'
 
 export function createOAuthAuth({ issuer, resource, secret }) {
   if (typeof secret !== 'string' || secret.length < 32) throw new Error('OAuth signing secret must be at least 32 characters.');
-  const requests = new Map();
-  const codes = new Map();
+  const usedCodes = new Set();
 
   const sign = payload => {
     const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
@@ -119,10 +118,9 @@ export function createOAuthAuth({ issuer, resource, secret }) {
         /^[A-Za-z0-9_-]{43}$/.test(challenge || '') && p.get('resource') === resource &&
         (!p.get('scope') || p.get('scope').split(' ').includes(SCOPE));
       if (!valid) return sendJson(res, 400, { error: 'invalid_request', error_description: 'Invalid client, redirect URI, resource, or PKCE parameters.' });
-      const id = random(24);
-      requests.set(id, {
-        clientId: client.client_id, redirectUri, challenge, state: p.get('state') || '',
-        resource, expires: Date.now() + CODE_TTL_MS
+      const id = sign({
+        type: 'authorization_request', clientId: client.client_id, redirectUri, challenge,
+        state: p.get('state') || '', resource, expires: Date.now() + CODE_TTL_MS
       });
       const page = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Authorize PhotoHuman</title><style>body{font:16px system-ui;background:#f5f5f5;color:#171717;display:grid;place-items:center;min-height:100vh;margin:0}.card{background:white;padding:28px;border-radius:16px;max-width:420px;margin:20px;box-shadow:0 8px 30px #0001}button{padding:12px 18px;border:0;border-radius:9px;background:#171717;color:white;font-weight:600}button.deny{background:#eee;color:#171717;margin-left:8px}</style></head><body><main class="card"><h1>Connect PhotoHuman?</h1><p><strong>${html(client.client_name)}</strong> is requesting permission to use your PhotoHuman character creator.</p><p>It can inspect the current character, change character settings, create a character from an image you provide, and export GLB files.</p><p>Only approve if you initiated this connection.</p><form method="post" action="/authorize"><input type="hidden" name="request_id" value="${html(id)}"><button name="decision" value="approve">Approve access</button><button class="deny" name="decision" value="deny">Cancel</button></form></main></body></html>`;
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff' });
@@ -133,9 +131,10 @@ export function createOAuthAuth({ issuer, resource, secret }) {
       let form;
       try { form = await readForm(req); } catch { return sendJson(res, 400, { error: 'invalid_request' }); }
       const id = form.get('request_id');
-      const transaction = requests.get(id);
-      requests.delete(id);
-      if (!transaction || transaction.expires < Date.now()) return sendJson(res, 400, { error: 'invalid_request', error_description: 'Authorization request expired. Start again.' });
+      const transaction = verify(id);
+      if (!transaction || transaction.type !== 'authorization_request' || transaction.expires < Date.now()) {
+        return sendJson(res, 400, { error: 'invalid_request', error_description: 'Authorization request expired. Start again.' });
+      }
       const target = new URL(transaction.redirectUri);
       if (form.get('decision') !== 'approve') {
         target.searchParams.set('error', 'access_denied');
@@ -143,8 +142,11 @@ export function createOAuthAuth({ issuer, resource, secret }) {
         res.writeHead(302, { location: target.toString(), 'cache-control': 'no-store' });
         return res.end();
       }
-      const code = random(32);
-      codes.set(sha256(code), { ...transaction, expires: Date.now() + CODE_TTL_MS });
+      const code = sign({
+        type: 'authorization_code', clientId: transaction.clientId, redirectUri: transaction.redirectUri,
+        challenge: transaction.challenge, state: transaction.state, resource: transaction.resource,
+        expires: Date.now() + CODE_TTL_MS, nonce: random(16)
+      });
       target.searchParams.set('code', code);
       if (transaction.state) target.searchParams.set('state', transaction.state);
       res.writeHead(302, { location: target.toString(), 'cache-control': 'no-store' });
@@ -155,17 +157,18 @@ export function createOAuthAuth({ issuer, resource, secret }) {
       let form;
       try { form = await readForm(req); } catch { return sendJson(res, 400, { error: 'invalid_request' }); }
       if (form.get('grant_type') !== 'authorization_code') return sendJson(res, 400, { error: 'unsupported_grant_type' });
-      const codeHash = sha256(form.get('code') || '');
-      const grant = codes.get(codeHash);
-      codes.delete(codeHash);
+      const code = form.get('code') || '';
+      const grant = verify(code);
+      const codeHash = sha256(code);
       const client = clientFromId(form.get('client_id'));
       const verifier = form.get('code_verifier') || '';
       const validVerifier = /^[A-Za-z0-9._~-]{43,128}$/.test(verifier);
-      if (!grant || grant.expires < Date.now() || !client || grant.clientId !== client.client_id ||
-          grant.redirectUri !== form.get('redirect_uri') || grant.resource !== form.get('resource') ||
-          !validVerifier || !same(sha256(verifier), grant.challenge)) {
+      if (!grant || grant.type !== 'authorization_code' || grant.expires < Date.now() || usedCodes.has(codeHash) ||
+          !client || grant.clientId !== client.client_id || grant.redirectUri !== form.get('redirect_uri') ||
+          grant.resource !== form.get('resource') || !validVerifier || !same(sha256(verifier), grant.challenge)) {
         return sendJson(res, 400, { error: 'invalid_grant' });
       }
+      usedCodes.add(codeHash);
       const accessToken = sign({ type: 'access', jti: random(16), clientId: client.client_id, resource: grant.resource, scope: SCOPE, expires: Date.now() + TOKEN_TTL_MS });
       return sendJson(res, 200, {
         access_token: accessToken,
