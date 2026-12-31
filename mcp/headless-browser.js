@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 
-export async function startHeadlessPhotoHuman({ token, port, siteUrl, onStatus = () => {} }) {
+export async function startHeadlessPhotoHuman({ token, port, siteUrl, bridgeUrl, onStatus = () => {} }) {
   let browser;
   try {
     onStatus({ state: 'launching' });
@@ -13,7 +13,7 @@ export async function startHeadlessPhotoHuman({ token, port, siteUrl, onStatus =
     page.on('console', msg => { if (msg.type() === 'error') console.warn('[headless-photo]', msg.text().slice(0, 1200)); });
     page.on('pageerror', err => console.warn('[headless-photo] page error:', err.message));
     page.on('requestfailed', req => console.warn('[headless-photo] request failed:', req.url(), req.failure()?.errorText));
-    const bridge = 'ws://127.0.0.1:' + port + '/bridge';
+    const bridge = bridgeUrl || ('ws://127.0.0.1:' + port + '/bridge');
     const url = new URL(siteUrl);
     url.hash = new URLSearchParams({ 'mcp-token': token, 'mcp-bridge': bridge }).toString();
     onStatus({ state: 'loading', page: url.origin + url.pathname });
