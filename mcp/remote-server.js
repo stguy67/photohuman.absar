@@ -113,7 +113,7 @@ let headlessStatus = { state: 'starting' };
 server.listen(port,'0.0.0.0',()=>{
   process.stdout.write('PhotoHuman remote MCP listening on '+port+'\\n');
   const siteUrl = process.env.PHOT0HUMAN_SITE_URL || 'https://stguy67.github.io/photohuman.absar/';
-  startHeadlessPhotoHuman({ token, port, siteUrl, onStatus: s => {
+  startHeadlessPhotoHuman({ token, port, siteUrl, bridgeUrl: publicUrl.replace(/^https:/, 'wss:') + '/bridge', onStatus: s => {
     headlessStatus = { ...s, at: new Date().toISOString() };
     process.stdout.write('[headless-photo] '+JSON.stringify(headlessStatus)+'\\n');
   }}).catch(e => process.stderr.write('[headless-photo] worker failed: '+e.message+'\\n'));
