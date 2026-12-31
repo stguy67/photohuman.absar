@@ -1,13 +1,17 @@
 import { chromium } from 'playwright';
 
-export async function startHeadlessPhotoHuman({ token, siteUrl, bridgeUrl, cdpUrl, onStatus = () => {} }) {
+export async function startHeadlessPhotoHuman({ token, siteUrl, bridgeUrl, cdpUrl, cdpToken, onStatus = () => {} }) {
   let browser;
   try {
     if (!cdpUrl) throw new Error('Remote browser is not configured. Set PHOT0HUMAN_CDP_URL to a trusted remote Chromium CDP WebSocket endpoint.');
+    if (!cdpToken) throw new Error('Cloudflare Browser Run authentication is missing. Set PHOT0HUMAN_CDP_TOKEN as a private environment secret.');
     onStatus({ state: 'connecting-remote-browser' });
     // Chromium runs on the external browser host. Render only maintains the
     // MCP API and the control bridge, avoiding the 512 MiB local-browser OOM.
-    browser = await chromium.connectOverCDP(cdpUrl, { timeout: 30000 });
+    browser = await chromium.connectOverCDP(cdpUrl, {
+      timeout: 30000,
+      headers: { Authorization: `Bearer ${cdpToken}` },
+    });
     const contexts = browser.contexts();
     const context = contexts[0] || await browser.newContext({ viewport: { width: 960, height: 640 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
