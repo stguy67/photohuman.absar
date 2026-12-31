@@ -1,10 +1,11 @@
-# Puts the app on GitHub Pages after every change to main. There is nothing to build: the files are checked, collected, opened once in a browser and uploaded.
+# Publishes main and the MCP preview branch to GitHub Pages.
+# The preview branch is published without merging it into main.
 # Needs Settings > Pages > Source: GitHub Actions.
 name: GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/photohuman-mcp]
   pull_request:
   workflow_dispatch:
 
@@ -26,14 +27,14 @@ jobs:
           find assets -name '*.json' -print0 | xargs -0 -n 1 node -e 'JSON.parse(require("fs").readFileSync(process.argv[1]))'
       - name: Check that every file finds what it imports
         run: node tools/check_src.mjs
-      - name: Get the release that is online now # its files stay for visitors who still have its page open, see tools/collect_site.sh
+      - name: Get the release that is online now
         if: github.ref == 'refs/heads/main'
         run: |
           old=$(curl -fsSL --max-time 30 "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" | grep -oE '<base href="v-[0-9a-f]{40}/">' | grep -oE '[0-9a-f]{40}') || true
           if [ -n "$old" ] && git fetch -q --depth 1 origin "$old" && git worktree add -q --detach "$RUNNER_TEMP/old" "$old"; then echo "OLD=$old" >> "$GITHUB_ENV"; else echo "None found: only the new release goes online"; fi
       - name: Collect the site
         run: tools/collect_site.sh _site "$GITHUB_SHA" ${OLD:+"$RUNNER_TEMP/old" "$OLD"}
-      - name: Open the site and take a picture # stops the release when the page or a part of the person does not load
+      - name: Open the site and take a picture
         timeout-minutes: 12
         run: |
           npm install --no-save --no-package-lock --silent playwright@1.66.1
@@ -47,12 +48,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - uses: actions/upload-pages-artifact@v5
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/photohuman-mcp'
         with:
           path: _site
 
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/photohuman-mcp'
     needs: site
     runs-on: ubuntu-latest
     permissions:
