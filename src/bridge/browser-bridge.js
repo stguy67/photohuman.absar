@@ -11,7 +11,7 @@ const fromDataUrl = value => {
 };
 const slug = s => String(s || 'character').normalize('NFKD').replace(/[^a-z0-9_-]+/gi,'-').replace(/^-+|-+$/g,'').slice(0,60) || 'character';
 
-export function connectPhotoHumanBridge({engine, store}) {
+export function connectPhotoHumanBridge({engine, store, app}) {
   const token = new URLSearchParams(location.hash.slice(1)).get('mcp-token');
   if (!token) return null;
   history.replaceState(null, '', location.pathname + location.search);
@@ -51,7 +51,12 @@ export function connectPhotoHumanBridge({engine, store}) {
         if (engine.people.current.local && args.consentToExport !== true) throw new Error('Explicit permission to export this photo-derived character is required.');
         const {exportModel}=await import('../export/model.js');
         exportState={status:'running',progress:0,file:null,error:null};
-        const blob=await exportModel(engine,{signal:undefined,onProgress:f=>{exportState.progress=f;ws.send(JSON.stringify({event:'progress',task:'export',fraction:f}));}});
+        await store.idle();
+        const was=app?.paused, acting=engine.acting;
+        acting?.pause?.(true); if(app) app.paused=true;
+        let blob;
+        try { blob=await exportModel(engine,{signal:undefined,onProgress:f=>{exportState.progress=f;ws.send(JSON.stringify({event:'progress',task:'export',fraction:f}));}}); }
+        finally { if(app) app.paused=was; acting?.pause?.(false); }
         const bytes=new Uint8Array(await blob.arrayBuffer());
         exportState={status:'ready',progress:1,file:null,error:null};
         result={filename:'photohuman-'+slug(engine.people.current.name)+'.glb',mimeType:'model/gltf-binary',byteLength:bytes.length,base64:b64(bytes)};
