@@ -1,0 +1,34 @@
+name: PhotoHuman MCP checks
+
+on:
+  push:
+    branches: [feature/photohuman-mcp]
+    paths:
+      - 'mcp/**'
+      - '.github/workflows/mcp-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Install MCP dependencies
+        working-directory: mcp
+        run: npm install --ignore-scripts
+      - name: Check JavaScript syntax
+        working-directory: mcp
+        run: |
+          node --check remote-server.js
+          node --check oauth.js
+          node --check oauth-smoke-test.js
+          node --check export-manager.js
+      - name: Exercise OAuth registration, consent, PKCE, and token validation
+        working-directory: mcp
+        run: node oauth-smoke-test.js
