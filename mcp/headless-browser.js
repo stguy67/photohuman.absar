@@ -3,12 +3,31 @@ import { chromium } from 'playwright';
 export async function startHeadlessPhotoHuman({ token, port, siteUrl, bridgeUrl, onStatus = () => {} }) {
   let browser;
   try {
-    onStatus({ state: 'launching' });
+    onStatus({ state: 'launching', profile: 'low-memory' });
     browser = await chromium.launch({
       headless: true,
-      args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader']
+      // Render's free instance has a 512 MiB memory ceiling. Keep Chromium to
+      // one process and reduce background services while retaining SwiftShader
+      // because PhotoHuman requires WebGL2.
+      args: [
+        '--no-sandbox',
+        '--disable-dev-shm-usage',
+        '--single-process',
+        '--no-zygote',
+        '--renderer-process-limit=1',
+        '--disable-background-networking',
+        '--disable-extensions',
+        '--disable-sync',
+        '--disable-default-apps',
+        '--disable-features=Translate,BackForwardCache,AcceptCHFrame,MediaRouter',
+        '--no-first-run',
+        '--ignore-gpu-blocklist',
+        '--enable-unsafe-swiftshader',
+        '--use-gl=angle',
+        '--use-angle=swiftshader'
+      ]
     });
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+    const context = await browser.newContext({ viewport: { width: 960, height: 640 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
     page.on('console', msg => { if (msg.type() === 'error') console.warn('[headless-photo]', msg.text().slice(0, 1200)); });
     page.on('pageerror', err => console.warn('[headless-photo] page error:', err.message));
