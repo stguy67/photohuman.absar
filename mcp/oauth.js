@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const SCOPE = 'photohuman';
 const CODE_TTL_MS = 5 * 60 * 1000;
@@ -25,11 +25,28 @@ const readForm = async req => {
 };
 const html = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-export function createOAuthAuth({ issuer, resource }) {
-  const clients = new Map();
+export function createOAuthAuth({ issuer, resource, secret }) {
+  if (typeof secret !== 'string' || secret.length < 32) throw new Error('OAuth signing secret must be at least 32 characters.');
   const requests = new Map();
   const codes = new Map();
-  const accessTokens = new Map();
+
+  const sign = payload => {
+    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    return body + '.' + createHmac('sha256', secret).update(body).digest('base64url');
+  };
+  const verify = value => {
+    if (typeof value !== 'string' || value.length > 8192) return null;
+    const [body, signature, extra] = value.split('.');
+    if (!body || !signature || extra) return null;
+    const expected = createHmac('sha256', secret).update(body).digest('base64url');
+    if (!same(signature, expected)) return null;
+    try { return JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); } catch { return null; }
+  };
+  const clientFromId = id => {
+    const value = verify(id);
+    if (!value || value.type !== 'client' || !Array.isArray(value.redirect_uris) || typeof value.client_name !== 'string') return null;
+    return { client_id: id, client_name: value.client_name, redirect_uris: value.redirect_uris };
+  };
 
   const metadata = {
     issuer,
@@ -86,22 +103,15 @@ export function createOAuthAuth({ issuer, resource }) {
           (body.token_endpoint_auth_method && body.token_endpoint_auth_method !== 'none')) {
         return sendJson(res, 400, { error: 'invalid_client_metadata' });
       }
-      const clientId = random(24);
-      const client = {
-        client_id: clientId,
-        client_name: typeof body.client_name === 'string' ? body.client_name.slice(0, 120) : 'MCP client',
-        redirect_uris: redirects,
-        grant_types: ['authorization_code'],
-        response_types: ['code'],
-        token_endpoint_auth_method: 'none'
-      };
-      clients.set(clientId, client);
+      const clientName = typeof body.client_name === 'string' ? body.client_name.slice(0, 120) : 'MCP client';
+      const clientId = sign({ type: 'client', client_name: clientName, redirect_uris: redirects, created: Date.now() });
+      const client = { client_id: clientId, client_name: clientName, redirect_uris: redirects, grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none' };
       return sendJson(res, 201, client);
     }
 
     if (url.pathname === '/authorize' && req.method === 'GET') {
       const p = url.searchParams;
-      const client = clients.get(p.get('client_id'));
+      const client = clientFromId(p.get('client_id'));
       const redirectUri = p.get('redirect_uri');
       const challenge = p.get('code_challenge');
       const valid = client && client.redirect_uris.includes(redirectUri) &&
@@ -148,7 +158,7 @@ export function createOAuthAuth({ issuer, resource }) {
       const codeHash = sha256(form.get('code') || '');
       const grant = codes.get(codeHash);
       codes.delete(codeHash);
-      const client = clients.get(form.get('client_id'));
+      const client = clientFromId(form.get('client_id'));
       const verifier = form.get('code_verifier') || '';
       const validVerifier = /^[A-Za-z0-9._~-]{43,128}$/.test(verifier);
       if (!grant || grant.expires < Date.now() || !client || grant.clientId !== client.client_id ||
@@ -156,11 +166,7 @@ export function createOAuthAuth({ issuer, resource }) {
           !validVerifier || !same(sha256(verifier), grant.challenge)) {
         return sendJson(res, 400, { error: 'invalid_grant' });
       }
-      const accessToken = random(32);
-      accessTokens.set(sha256(accessToken), {
-        clientId: client.client_id, resource: grant.resource, scope: SCOPE,
-        expires: Date.now() + TOKEN_TTL_MS
-      });
+      const accessToken = sign({ type: 'access', jti: random(16), clientId: client.client_id, resource: grant.resource, scope: SCOPE, expires: Date.now() + TOKEN_TTL_MS });
       return sendJson(res, 200, {
         access_token: accessToken,
         token_type: 'Bearer',
@@ -175,8 +181,8 @@ export function createOAuthAuth({ issuer, resource }) {
     const header = req.headers.authorization || '';
     const match = /^Bearer\s+(.+)$/i.exec(header);
     if (!match) return null;
-    const record = accessTokens.get(sha256(match[1]));
-    if (!record || record.expires <= Date.now() || record.resource !== resource || record.scope !== SCOPE) return null;
+    const record = verify(match[1]);
+    if (!record || record.type !== 'access' || record.expires <= Date.now() || record.resource !== resource || record.scope !== SCOPE) return null;
     return record;
   }
 
