@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -20,10 +21,19 @@ const equal = (a,b) => {
 let browser = null, seq = 0;
 const pending = new Map();
 let lastExport={status:'idle',progress:0,file:null,error:null};
+let publicBaseUrl='';
+const downloads=new Map();
 
 const server = createServer(async (req,res) => {
   const url = new URL(req.url, 'https://mcp.local');
+  if (url.pathname.startsWith('/exports/')) {
+    const item=downloads.get(url.pathname.slice('/exports/'.length));
+    if (!item || item.expires < Date.now()) { downloads.delete(url.pathname.slice('/exports/'.length)); res.writeHead(404); res.end('Download expired or not found'); return; }
+    try { const data=await readFile(item.path); res.writeHead(200,{'content-type':'model/gltf-binary','content-length':data.length,'content-disposition':'attachment; filename="'+item.filename.replace(/[^a-zA-Z0-9._-]/g,'_')+'"','cache-control':'no-store'}); res.end(data); } catch { res.writeHead(404); res.end('Export file unavailable'); }
+    return;
+  }
   if (url.pathname === '/health') { res.writeHead(200,{'content-type':'application/json'}); res.end(JSON.stringify({ok:true,bridgeConnected:!!browser})); return; }
+  publicBaseUrl = (req.headers['x-forwarded-proto'] || 'https') + '://' + req.headers.host;
   if (url.pathname !== '/mcp') { res.writeHead(404); res.end('Not found'); return; }
   if (!equal(req.headers.authorization?.replace(/^Bearer\s+/i,''),token)) { res.writeHead(401,{'www-authenticate':'Bearer'}); res.end('Unauthorized'); return; }
   if (req.method === 'GET' || req.method === 'DELETE') { res.writeHead(405,{'allow':'POST'}); res.end('Method not allowed'); return; }
@@ -70,7 +80,7 @@ mcp.registerTool('list_characters',{description:'List available PhotoHuman chara
 mcp.registerTool('get_current_character',{description:'Read the currently loaded PhotoHuman character and settings.'},async()=>{try{return out(await call('get_current_character',{},15000));}catch(e){return fail(e);}});
 mcp.registerTool('create_character_from_image',{description:'Create a character from a user-provided image. Requires consent and a photo of the user or an adult who gave permission.',inputSchema:{imageDataUrl:z.string().min(30).max(34*1024*1024),consent:z.literal(true)}},async({imageDataUrl,consent})=>{try{return out(await call('create_character_from_image',{imageDataUrl,consent},240000));}catch(e){return fail(e);}});
 mcp.registerTool('update_character_settings',{description:'Update supported appearance settings on the current character.',inputSchema:{changes:z.record(z.string(),z.union([z.number(),z.string(),z.boolean(),z.array(z.number()),z.null()])).refine(x=>Object.keys(x).length>0&&Object.keys(x).length<=80)}},async({changes})=>{try{return out(await call('update_character_settings',{changes},30000));}catch(e){return fail(e);}});
-mcp.registerTool('export_current_character_glb',{description:'Export the current character as a validated GLB. Photo-derived characters require explicit export permission.',inputSchema:{consentToExport:z.boolean().default(false)}},async({consentToExport})=>{lastExport={status:'running',progress:0,file:null,error:null};try{const payload=await call('export_current_character_glb',{consentToExport},300000);const saved=await saveAndValidateGlb({base64:payload.base64,filename:payload.filename,outputDir:process.env.PHOT0HUMAN_OUTPUT_DIR||'/tmp/photohuman-output'});lastExport={status:'complete',progress:1,file:saved.path,error:null};const {base64,...meta}=payload;return out({saved,...meta,validation:saved});}catch(e){lastExport={status:'error',progress:0,file:null,error:e.message};return fail(e);}});
+mcp.registerTool('export_current_character_glb',{description:'Export the current character as a validated GLB. Photo-derived characters require explicit export permission.',inputSchema:{consentToExport:z.boolean().default(false)}},async({consentToExport})=>{lastExport={status:'running',progress:0,file:null,error:null};try{const payload=await call('export_current_character_glb',{consentToExport},300000);const saved=await saveAndValidateGlb({base64:payload.base64,filename:payload.filename,outputDir:process.env.PHOT0HUMAN_OUTPUT_DIR||'/tmp/photohuman-output'});const downloadToken=randomBytes(32).toString('hex');downloads.set(downloadToken,{path:saved.path,filename:saved.filename,expires:Date.now()+15*60*1000});lastExport={status:'complete',progress:1,file:saved.filename,error:null};const {base64,...meta}=payload;return out({saved:{filename:saved.filename,bytes:saved.bytes},downloadUrl:publicBaseUrl+'/exports/'+downloadToken,downloadExpiresInSeconds:900,...meta,validation:saved});}catch(e){lastExport={status:'error',progress:0,file:null,error:e.message};return fail(e);}});
 mcp.registerTool('get_export_status',{description:'Read the latest GLB export status.'},async()=>out({server:lastExport,bridgeConnected:!!browser}));
 
 const transport = new StreamableHTTPServerTransport({sessionIdGenerator:undefined});
