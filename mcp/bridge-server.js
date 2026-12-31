@@ -1,18 +1,17 @@
+import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { checkToken, allowedOrigin } from './security.js';
 
 export function startBridgeServer({token, origins, port=8765}) {
   if (!token) throw new Error('Set PHOT0HUMAN_MCP_TOKEN to a long random secret.');
   const wss=new WebSocketServer({noServer:true,maxPayload:128*1024*1024});
-  const server=(awaitable=>awaitable)(null);
-  const httpServer = (await import('node:http')).createServer((_req,res)=>{res.writeHead(404);res.end('Not found');});
+  const httpServer=createServer((_req,res)=>{res.writeHead(404);res.end('Not found');});
   const allowed=new Set(origins);
   let browser=null, sequence=0;
   const pending=new Map();
   httpServer.on('upgrade',(req,socket,head)=>{
     const url=new URL(req.url,'http://127.0.0.1');
-    const candidate=url.searchParams.get('token');
-    if (!checkToken(candidate,token) || !allowedOrigin(req.headers.origin,allowed)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
+    if (!checkToken(url.searchParams.get('token'),token) || !allowedOrigin(req.headers.origin,allowed)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
     wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));
   });
   wss.on('connection',ws=>{
