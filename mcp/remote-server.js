@@ -54,11 +54,13 @@ server.on('upgrade',(req,socket,head)=>{
   wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));
 });
 wss.on('connection',ws=>{
+  const heartbeat=setInterval(()=>{if(ws.readyState===1)ws.send(JSON.stringify({event:'keepalive'}));},30000);
+  ws.on('close',()=>clearInterval(heartbeat));
   if(browser && browser.readyState===1) browser.close(4001,'Another PhotoHuman tab is paired');
   browser=ws;
   ws.on('message',raw=>{
     let m; try{m=JSON.parse(raw.toString());}catch{return;}
-    if(m.event==='ready') return;
+    if(m.event==='ready' || m.event==='keepalive') return;
     if(m.id && pending.has(m.id)) { const p=pending.get(m.id); clearTimeout(p.timer); pending.delete(m.id); m.ok?p.resolve(m.result):p.reject(new Error(m.error||'Browser command failed')); }
   });
   ws.on('close',()=>{if(browser===ws)browser=null; for(const [id,p] of pending){clearTimeout(p.timer);p.reject(new Error('PhotoHuman browser disconnected'));pending.delete(id);}});
