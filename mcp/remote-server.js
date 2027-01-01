@@ -109,20 +109,25 @@ mcp.registerTool('get_export_status',{_meta: { securitySchemes: [{ type: 'oauth2
 
 return mcp;
 }
-let headlessStatus = { state: process.env.PHOT0HUMAN_CDP_URL ? (process.env.PHOT0HUMAN_CDP_TOKEN ? 'starting' : 'waiting-for-cloudflare-token') : 'waiting-for-remote-browser' };
+let headlessStatus = { state: 'starting-local-chromium' };
 server.listen(port,'0.0.0.0',()=>{
   process.stdout.write('PhotoHuman remote MCP listening on '+port+'\\n');
-  const cdpUrl = process.env.PHOT0HUMAN_CDP_URL;
-  const cdpToken = process.env.PHOT0HUMAN_CDP_TOKEN;
-  if (!cdpUrl || !cdpToken) {
-    process.stdout.write('[headless-photo] waiting for PHOT0HUMAN_CDP_URL and PHOT0HUMAN_CDP_TOKEN; no local Chromium will be started.\\n');
-    return;
-  }
   const siteUrl = process.env.PHOT0HUMAN_SITE_URL || 'https://stguy67.github.io/photohuman.absar/';
-  startHeadlessPhotoHuman({ token, siteUrl, cdpUrl, cdpToken, bridgeUrl: publicUrl.replace(/^https:/, 'wss:') + '/bridge', onStatus: s => {
-    headlessStatus = { ...s, at: new Date().toISOString() };
-    process.stdout.write('[headless-photo] '+JSON.stringify(headlessStatus)+'\\n');
-  }}).catch(e => process.stderr.write('[headless-photo] worker failed: '+e.message+'\\n'));
+  const browserMode = process.env.PHOT0HUMAN_BROWSER_MODE || 'local';
+  startHeadlessPhotoHuman({
+    token,
+    siteUrl,
+    cdpUrl: process.env.PHOT0HUMAN_CDP_URL,
+    cdpToken: process.env.PHOT0HUMAN_CDP_TOKEN,
+    bridgeUrl: publicUrl.replace(/^https:/, 'wss:') + '/bridge',
+    onStatus: s => {
+      headlessStatus = { ...s, at: new Date().toISOString() };
+      process.stdout.write('[headless-photo] '+JSON.stringify(headlessStatus)+'\\n');
+    }
+  }).catch(e => {
+    headlessStatus = { state: 'worker-failed', error: e.message, at: new Date().toISOString() };
+    process.stderr.write('[headless-photo] worker failed: '+e.message+'\\n');
+  });
 });
 process.on('SIGTERM',()=>{for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error('Server shutting down'));}wss.close();server.close();});
 process.on('SIGINT',()=>{wss.close();server.close();});
